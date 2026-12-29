@@ -26,11 +26,13 @@ QtObject {
     property var zedChecks: null
     property var riderChecks: null
     property var neoVimChecks: null
+    property var recentCacheChecks: null
+    property var launcherPlaceholderChecks: null
 
     // Create every integration check from its file, so the regression chain can start each one later.
     function load() {
         const checksRoot = "file://" + fixture.pluginRoot + "/tests/Integration/Plugin/QML/";
-        const paths = ["Helpers/SettingsController.test.qml", "LauncherLaunch.test.qml", "Services/ResultItemIcon.test.qml", "../../Providers/LocalGit/QML/LocalGitRecents.test.qml", "Services/DataStorage.test.qml", "BackgroundWorkers/ProviderValidator.test.qml", "Services/ProvidersManager.test.qml", "Services/ErrorHandler.test.qml", "../../Providers/VSCode/QML/HistoryDatabase.test.qml", "Views/FolderSettings.test.qml", "../../Providers/VSCode/QML/VSCodeRecents.test.qml", "Services/ScanOrchestratorErrors.test.qml", "BackgroundWorkers/DateRefresher.test.qml", "LauncherRefresh.test.qml", "Services/FileMetadataService.test.qml", "../../Providers/Zed/QML/ZedRecents.test.qml", "../../Providers/Rider/QML/RiderRecents.test.qml", "../../Providers/NeoVim/QML/NeoVimRecents.test.qml"];
+        const paths = ["Helpers/SettingsController.test.qml", "LauncherLaunch.test.qml", "Services/ResultItemIcon.test.qml", "../../Providers/LocalGit/QML/LocalGitRecents.test.qml", "Services/DataStorage.test.qml", "BackgroundWorkers/ProviderValidator.test.qml", "Services/ProvidersManager.test.qml", "Services/ErrorHandler.test.qml", "../../Providers/VSCode/QML/HistoryDatabase.test.qml", "Views/FolderSettings.test.qml", "../../Providers/VSCode/QML/VSCodeRecents.test.qml", "Services/ScanOrchestratorErrors.test.qml", "BackgroundWorkers/DateRefresher.test.qml", "LauncherRefresh.test.qml", "Services/FileMetadataService.test.qml", "../../Providers/Zed/QML/ZedRecents.test.qml", "../../Providers/Rider/QML/RiderRecents.test.qml", "../../Providers/NeoVim/QML/NeoVimRecents.test.qml", "Services/RecentItemsCache.test.qml", "LauncherPlaceholder.test.qml"];
         const checkComponents = paths.map(function(relativePath) {
             return Qt.createComponent(checksRoot + relativePath);
         });
@@ -91,6 +93,12 @@ QtObject {
         neoVimChecks = checkComponents[17].createObject(null, {
             "fixture": fixture
         });
+        recentCacheChecks = checkComponents[18].createObject(null, {
+            "fixture": fixture
+        });
+        launcherPlaceholderChecks = checkComponents[19].createObject(null, {
+            "fixture": fixture
+        });
         return true;
     }
 
@@ -102,7 +110,7 @@ QtObject {
         if (!providersChecks.checkDuplicateIdentifierRefused() || !providersChecks.checkValidationPathsMatchFacade() || !providersChecks.checkDefaultsSeedDeclaredIdeOnly() || !errorChecks.checkDetailsStayOutOfToast() || !databaseChecks.checkApostrophePathRead() || !folderViewChecks.checkFolderRowShowsScanError() || !errorChecks.checkLaunchErrorsAlwaysShown() || !errorChecks.checkDifferentErrorsNotDropped())
             return false;
 
-        if (!readerChecks.checkStuckReadMovesOnThenEnds() || !readerChecks.checkClearedHistoryRemovesItems() || !orchestratorChecks.checkProviderErrorsStayOutOfToast() || !orchestratorChecks.checkFailedReadKeepsItems() || !orchestratorChecks.checkKnownSourcesSurviveScan())
+        if (!readerChecks.checkStuckReadMovesOnThenEnds() || !readerChecks.checkClearedHistoryRemovesItems() || !orchestratorChecks.checkProviderErrorsStayOutOfToast() || !orchestratorChecks.checkFailedReadKeepsItems() || !orchestratorChecks.checkRemovedSourceDroppedAtStart())
             return false;
 
         if (!metadataChecks.checkRedrawKeepsCachedMetadata())
@@ -115,6 +123,12 @@ QtObject {
             return false;
 
         if (!launcherChecks.checkMissingIdeLaunch() || !launcherChecks.checkRankingIsCached() || !launcherChecks.checkIdeAliasActions() || !iconChecks.checkIconMissCache() || !iconChecks.checkMultipleSources() || !iconChecks.checkBadgeMemoInvalidates())
+            return false;
+
+        if (!recentCacheChecks.checkSavedListRestores() || !recentCacheChecks.checkRestoreKeepsNewestIconNames())
+            return false;
+
+        if (!launcherPlaceholderChecks.checkFirstScanPlaceholder())
             return false;
 
         if (fixture.controller)

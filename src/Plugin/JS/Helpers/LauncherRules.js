@@ -68,7 +68,7 @@ function items(entries, query, options) {
             : OpenWithRules.choose(entry, eligible, options.defaultProvider);
         const age = AgeFilterRules.itemAge({ modifiedAt: entry.date }, options.now);
         return {
-            id: entry.path,
+            id: entry.id,
             name: entry.name,
             kind: entry.kind,
             comment: entry.path,
@@ -91,14 +91,14 @@ function items(entries, query, options) {
     });
 }
 
-// Keep a bounded usage map of launch counts, the last launch time, and the IDE that launched the item.
-function recordLaunch(usage, path, ideId, now, limit) {
+// Keep a bounded usage map of launch counts, the last launch time, and the IDE that launched the item, keyed by the item's GUID.
+function recordLaunch(usage, id, ideId, now, limit) {
     const updated = Object.assign({}, usage || {});
-    const previous = updated[path] || {};
-    updated[path] = { count: (Number(previous.count) || 0) + 1, recent: now, ide: String(ideId || "") };
-    const paths = Object.keys(updated).sort(function (left, right) {
+    const previous = updated[id] || {};
+    updated[id] = { count: (Number(previous.count) || 0) + 1, recent: now, ide: String(ideId || "") };
+    const ids = Object.keys(updated).sort(function (left, right) {
         return updated[right].recent - updated[left].recent;
     });
-    for (const oldPath of paths.slice(limit)) delete updated[oldPath];
+    for (const oldId of ids.slice(limit)) delete updated[oldId];
     return updated;
 }

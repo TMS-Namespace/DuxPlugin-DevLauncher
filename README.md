@@ -61,6 +61,7 @@ Each provider reads its `IDE`'s own history without changing it. The default loc
 
 - **Unreleased:**
   - Fix: Restarting the `Dux Shell` crashed or shut down the `IDEs` that were launched with the plugin. Each `IDE` launch now starts in its own `systemd` scope.
+  - Improvements: Changes in `Dux Shell` v2.2 introduced slowness in the plugin in first cold run, now fixed with result caching.
 - **v1.0.0:** initial release.
 
 ## Install

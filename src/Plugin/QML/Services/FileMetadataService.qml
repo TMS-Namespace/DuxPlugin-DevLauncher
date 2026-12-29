@@ -113,19 +113,9 @@ QtObject {
 
                 if (entry) {
                     const iconName = String(entry.iconName || "");
-                    if (!cache[key] || cache[key].expiresAt <= now) {
-                        const isNewIcon = !Object.prototype.hasOwnProperty.call(cache, key);
-                        cache[key] = {
-                            "iconName": iconName,
-                            "expiresAt": now + (iconName ? Constants.iconCacheMilliseconds : Constants.iconLookupTimeoutMilliseconds)
-                        };
-                        if (isNewIcon)
-                            iconCount++;
+                    if (!cache[key] || cache[key].expiresAt <= now)
+                        storeIconName(key, iconName, now + (iconName ? Constants.iconCacheMilliseconds : Constants.iconLookupTimeoutMilliseconds));
 
-                        if (iconCount > Constants.maxIconEntries)
-                            iconCount -= CacheRules.evictOldest(cache, iconCount - Constants.maxIconEntries);
-
-                    }
                 }
                 if (wanted[path])
                     refreshTimer.restart();
@@ -150,10 +140,36 @@ QtObject {
         }
     }
 
-    // Return a cached icon name; result icon composition lives in ResultItemIcon.
+    // Return the last icon name read for this item's type or path, even when that read is older than the refresh interval.
+    // The name stays in use until a newer read replaces it; with no name read yet, the result gets the generic icon.
     function iconNameFor(path, kind) {
         const cached = cache[FileMetadataRules.cacheKey(path, kind)];
-        return cached && cached.expiresAt > Date.now() ? cached.iconName : "";
+        return cached ? cached.iconName : "";
+    }
+
+    // Store one icon name under its key, and trim the oldest keys when more than the limit are stored.
+    function storeIconName(key, iconName, expiresAt) {
+        const isNewIcon = !Object.prototype.hasOwnProperty.call(cache, key);
+        cache[key] = {
+            "iconName": iconName,
+            "expiresAt": expiresAt
+        };
+        if (isNewIcon)
+            iconCount++;
+
+        if (iconCount > Constants.maxIconEntries)
+            iconCount -= CacheRules.evictOldest(cache, iconCount - Constants.maxIconEntries);
+
+    }
+
+    // Show an icon name saved by an earlier run. It is stored as already expired, so the next read of its type replaces it,
+    // and it is shown until then. A name read in this run is never replaced by a saved one.
+    function rememberIconName(path, kind, iconName) {
+        const key = FileMetadataRules.cacheKey(path, kind);
+        if (!iconName || cache[key] !== undefined)
+            return ;
+
+        storeIconName(key, iconName, 0);
     }
 
     // Stat one path through the Dux file service for a provider's reader. The answer is the Dux stat result, or an error when the

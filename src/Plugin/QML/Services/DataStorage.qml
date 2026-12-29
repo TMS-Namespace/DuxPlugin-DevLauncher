@@ -89,8 +89,8 @@ QtObject {
             if (JSON.stringify(SettingsData.getPluginSetting(Constants.pluginId, key, null)) !== JSON.stringify(value))
                 return false;
 
-            // Usage counts and the group layout do not change scan or launcher results, so they announce no settings revision.
-            if (key !== "usage" && key !== "expandedSettings")
+            // Usage counts, the group layout and the saved recent items do not change the results a search shows until the next search, so they announce no settings revision.
+            if (key !== "usage" && key !== "expandedSettings" && key !== "recentItems")
                 ScanState.announceSettingsChange(Date.now());
 
             delete reportedDamage[key];

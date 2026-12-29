@@ -6,6 +6,34 @@ const iconRules = source("Helpers/IconRules.js");
 const memoModule = source("Helpers/IconMemo.js");
 const composition = source("Helpers/IconComposition.js");
 
+// The prefetch items keep each cache entry's path, kind and every IDE id that reported it, so the icons match a search's icons.
+const prefetched = iconRules.prefetchItems([
+    {
+        path: "/home/u/code/app",
+        name: "app",
+        kind: "repository",
+        sources: [
+            { id: "vscode", name: "VS Code" },
+            { id: "zed", name: "Zed" }
+        ]
+    },
+    { path: "/home/u/notes.md", name: "notes.md", kind: "file", sources: [] }
+]);
+// The comparison uses JSON text, because the module runs in its own realm and its objects do not share this prototype.
+assert.equal(
+    JSON.stringify(prefetched[0]),
+    JSON.stringify({
+        path: "/home/u/code/app",
+        kind: "repository",
+        sourceProviders: ["vscode", "zed"],
+        sourceProvider: "vscode"
+    })
+);
+assert.equal(
+    JSON.stringify(prefetched[1]),
+    JSON.stringify({ path: "/home/u/notes.md", kind: "file", sourceProviders: [], sourceProvider: "" })
+);
+
 // Build the pieces the icon service builds ahead of time: the markers once, and each badge file for its content.
 function piecesFor(badgePaths, contents) {
     const pieces = { values: {} };

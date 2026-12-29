@@ -1,10 +1,12 @@
-// RecentCacheRules.js - Keep one cache entry per path, reconcile each source's answer into it, and order the entries by date.
+// RecentCacheRules.js - Reconcile each source's answer into the cache, matching items by path and storing them by GUID.
 .pragma library
 .import "PathRules.js" as PathRules
 .import "RecentCacheDates.js" as Dates
+.import "RecentCacheStore.js" as Store
 .import "RecentCacheUsage.js" as Usage
-// Rules: Pure cache reconciliation: changes only the cache object it is given; no I/O, QML types or logging.
+// Rules: Pure cache reconciliation: changes only the cache and the path index it is given; no I/O, QML types or logging.
 // The saved usage map is the only store of launch counts; entries mirror it and never keep their own copy.
+// A scan answer is matched to an entry by its path; the entry itself is stored and changed under its GUID.
 
 // The last path segment, which is the name shown for an item; a root shows its whole path.
 function baseName(path) {
@@ -16,9 +18,10 @@ function baseName(path) {
     }
 }
 
-// Build the entry for a path that no source has reported yet, starting from its saved launch activity.
-function newEntry(path, kind, usage) {
+// Build the entry for a path that no source has reported yet, under its new GUID, starting from its saved launch activity.
+function newEntry(id, path, kind, usage) {
     const entry = {
+        id: id,
         path: path,
         name: baseName(path),
         kind: kind,
@@ -45,16 +48,16 @@ function setSource(entry, sourceId, sourceName, openedAt) {
 
 // Apply one successful answer from one source. Entries the source no longer reports lose that source, and an entry with no
 // source left is removed. Reported entries keep their other sources and get the scan time. A failed answer must not reach here.
-function reconcile(cache, sourceId, sourceName, items, usage, now) {
+function reconcile(cache, pathIndex, sourceId, sourceName, items, usage, now) {
     const reported = {};
     for (const item of items || []) {
         const path = PathRules.resourcePath(item.path);
         if (path) reported[path] = Object.assign({}, item, { path: path });
     }
-    for (const path of Object.keys(cache)) {
-        const entry = cache[path];
+    for (const id of Object.keys(cache)) {
+        const entry = cache[id];
         if (
-            reported[path] ||
+            reported[entry.path] ||
             !entry.sources.some(function (source) {
                 return source.id === sourceId;
             })
@@ -63,14 +66,14 @@ function reconcile(cache, sourceId, sourceName, items, usage, now) {
         entry.sources = entry.sources.filter(function (source) {
             return source.id !== sourceId;
         });
-        if (entry.sources.length === 0) delete cache[path];
+        if (entry.sources.length === 0) Store.removeEntry(cache, pathIndex, id);
         else Dates.refreshDate(entry, now, true);
     }
     for (const path of Object.keys(reported)) {
         const item = reported[path];
-        const isNew = !Object.prototype.hasOwnProperty.call(cache, path);
-        if (isNew) cache[path] = newEntry(path, item.kind, usage);
-        const entry = cache[path];
+        const isNew = Store.entryFor(cache, pathIndex, path) === undefined;
+        if (isNew) Store.addEntry(cache, pathIndex, newEntry(Store.newId(cache), path, item.kind, usage));
+        const entry = Store.entryFor(cache, pathIndex, path);
         const latestBefore = Dates.latestSourceDate(entry);
         if (item.kind === "repository") entry.kind = "repository";
         setSource(entry, sourceId, sourceName, item.openedAt);
@@ -82,28 +85,29 @@ function reconcile(cache, sourceId, sourceName, items, usage, now) {
 }
 
 // Drop the given sources, for example the IDEs and folders removed from settings, and recompute the dates they touched.
-function dropSources(cache, sourceIds, now) {
-    for (const path of Object.keys(cache)) {
-        const entry = cache[path];
+function dropSources(cache, pathIndex, sourceIds, now) {
+    for (const id of Object.keys(cache)) {
+        const entry = cache[id];
         const kept = entry.sources.filter(function (source) {
             return !sourceIds.includes(source.id);
         });
         if (kept.length === entry.sources.length) continue;
         entry.sources = kept;
-        if (kept.length === 0) delete cache[path];
+        if (kept.length === 0) Store.removeEntry(cache, pathIndex, id);
         else Dates.refreshDate(entry, now, true);
     }
     return cache;
 }
 
 // Store the modification times read by a stat refresh; a path that did not answer is missing and is removed.
-function applyModifiedTimes(cache, modifiedByPath, missingPaths, now) {
-    for (const path of missingPaths || []) delete cache[path];
+function applyModifiedTimes(cache, pathIndex, modifiedByPath, missingPaths, now) {
+    for (const path of missingPaths || []) Store.removeEntry(cache, pathIndex, Store.idFor(pathIndex, path));
     for (const path of Object.keys(modifiedByPath || {})) {
-        if (!Object.prototype.hasOwnProperty.call(cache, path)) continue;
-        cache[path].modifiedAt = Number(modifiedByPath[path]) || 0;
-        cache[path].statAt = now;
-        Dates.refreshDate(cache[path], now, true);
+        const entry = Store.entryFor(cache, pathIndex, path);
+        if (!entry) continue;
+        entry.modifiedAt = Number(modifiedByPath[path]) || 0;
+        entry.statAt = now;
+        Dates.refreshDate(entry, now, true);
     }
     return cache;
 }

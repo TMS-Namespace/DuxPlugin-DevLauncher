@@ -7,6 +7,7 @@ import "../JS/Helpers/Constants.js" as Constants
 import "../JS/Helpers/LauncherRules.js" as Rules
 import "../JS/Helpers/PathRules.js" as PathRules
 import "../JS/Helpers/ResultRules.js" as ResultRules
+import "../JS/Helpers/ScanPlaceholderRules.js" as ScanPlaceholderRules
 import "./Services"
 import "./Views"
 import QtQml
@@ -24,6 +25,8 @@ QtObject {
     property double lastRequest: 0
     // Dux also calls getItems for redraws. An unchanged query must only read the cache.
     property var lastQuery: null
+    // True while the list shown to Dux is the scanning placeholder, so the first scan's publish knows to redraw it.
+    property bool placeholderShown: false
     // The details window type, and the one window created from it on first use; a QtObject root holds no visual items.
     property Component detailsWindowType
     property var detailsPanel: null
@@ -34,12 +37,8 @@ QtObject {
     property Connections pluginDataWatcher
     // Reloads the trigger, forgets the last query, and refreshes the launcher whenever a setting affecting results is saved.
     property Connections settingsWatcher
-    // The scan published new items: an open launcher searches again.
-    property Connections cacheWatcher
-    // Asks the launcher to search again when file metadata changes.
-    property Connections metadataWatcher
-    // Asks the launcher to search again when icons finish loading.
-    property Connections iconWatcher
+    // Replaces the placeholder row when the first scan publishes.
+    property Connections scanWatcher
 
     signal itemsChanged()
 
@@ -68,6 +67,9 @@ QtObject {
         if (!pluginService)
             return [];
 
+        // Timed for the development log only: the time this search blocks the shell's UI thread.
+        const timing = Logger.isDevMode;
+        const searchBegan = timing ? Date.now() : 0;
         RecentItemsCache.start();
         const queryChanged = query !== lastQuery;
         // A search starts with an empty query (the launcher opening) or with the first character typed after it.
@@ -80,6 +82,13 @@ QtObject {
             lastRequest = now;
             ScanState.requestRefresh(lastRequest);
         }
+        // While a scan that started with no cached list runs, one placeholder row stands in for the list.
+        // The scan's publish then asks Dux to redraw once, which is the only redraw a scan causes.
+        if (ScanPlaceholderRules.shows(ScanState.scanReplacesEmptyList)) {
+            placeholderShown = true;
+            return [ScanPlaceholderRules.item()];
+        }
+        placeholderShown = false;
         const providers = availableProviders();
         // The badges in use are checked once per search; only a badge that is new to the providers is built.
         ResultItemIcon.refreshBadges();
@@ -98,13 +107,22 @@ QtObject {
             "now": now
         });
         FileMetadataService.request(found, queryChanged);
-        return found.map(function(item) {
+        const results = found.map(function(item) {
             const description = item.ageLabel ? item.ageLabel + " · " + item.comment : item.comment;
             return Object.assign({
             }, item, {
                 "comment": description
             }, ResultItemIcon.iconFor(item, showBadges));
         });
+        if (timing) {
+            // The query text is not logged, only whether it was empty, which marks the launcher opening.
+            Logger.debug("search", "at " + Logger.clock() + " built " + results.length + " results (empty query: " + !query + ") in " + (Date.now() - searchBegan) + " ms");
+            // The event loop resumes after this search and any host work it triggered, so this shows how long the UI thread was held.
+            Qt.callLater(function() {
+                Logger.debug("search", "at " + Logger.clock() + " the event loop resumed " + (Date.now() - searchBegan) + " ms after the search began");
+            });
+        }
+        return results;
     }
 
     // Supply the buttons shown by Dux after Tab or a result's context menu opens.
@@ -188,7 +206,7 @@ QtObject {
             ErrorHandler.reportAlways("launch", caughtError.userMessage || "Could not open this item in the selected IDE.", caughtError.details || String(caughtError));
             return ;
         }
-        RecentItemsCache.recordLaunch(item.path, item.provider, Date.now());
+        RecentItemsCache.recordLaunch(item.id, item.provider, Date.now());
         itemsChanged();
     }
 
@@ -226,6 +244,19 @@ QtObject {
         enabled: root.pluginService !== null
     }
 
+    // Replaces the placeholder row once the first scan publishes; a scan that finds no change to the list asks for nothing.
+    scanWatcher: Connections {
+        function onScanPublished() {
+            if (!root.placeholderShown)
+                return ;
+
+            root.placeholderShown = false;
+            root.requestLauncherUpdate();
+        }
+
+        target: ScanState
+    }
+
     settingsWatcher: Connections {
         function onSettingsChanged() {
             root.trigger = DataStorage.load("trigger", Constants.trigger);
@@ -235,33 +266,6 @@ QtObject {
         }
 
         target: ScanState
-    }
-
-    cacheWatcher: Connections {
-        // Asks the launcher to search again when the cache changes.
-        function onChanged() {
-            root.requestLauncherUpdate();
-        }
-
-        target: RecentItemsCache
-    }
-
-    metadataWatcher: Connections {
-        // Asks the launcher to search again when file metadata changes.
-        function onMetadataChanged() {
-            root.requestLauncherUpdate();
-        }
-
-        target: FileMetadataService
-    }
-
-    iconWatcher: Connections {
-        // Asks the launcher to search again when icons change.
-        function onIconsChanged() {
-            root.requestLauncherUpdate();
-        }
-
-        target: ResultItemIcon
     }
 
 }

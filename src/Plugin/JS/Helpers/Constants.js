@@ -6,7 +6,7 @@ var trigger = "`";
 var folders = [];
 var defaultResultsLimit = 100;
 // The cache keeps this many times the number of results the user chose to see, so searches have room to filter.
-var cachedResultsMultiplier = 10;
+var cachedResultsMultiplier = 50;
 var searchPaths = false;
 var showBadges = true;
 var defaultAgeFilter = Object.freeze({ value: 3, unit: "months" });
@@ -53,11 +53,13 @@ var maxSvgCharacters = 131072;
 var iconCacheMilliseconds = 300000;
 var iconLookupTimeoutMilliseconds = 3000;
 var iconRefreshDebounceMilliseconds = 50;
+// How long after the plugin starts its warm-up waits: the saved list is shown from the start, and the icons and providers load after this delay.
+var warmUpDelayMilliseconds = 2000;
 var fileServiceReconnectMilliseconds = 500;
 var maxFileServiceReconnectAttempts = 5;
 var missingPathRetryMilliseconds = 60000;
 var refreshMilliseconds = 10000;
-var isDevMode = false;
+var isDevMode = true;
 var errorNotificationInterval = 30000;
 
 // Badge sizes in pixels. A badge is bounded by the file and folder icon sizes that Dux provides and by what the launcher

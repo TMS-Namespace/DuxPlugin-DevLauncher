@@ -42,27 +42,46 @@ QtObject {
             "openedAt": Date.now()
         }], true, Date.now());
         cache.reconcileSource(sourceId, "Failing source", [], false, Date.now());
-        const kept = cache.entries["/tmp/kept.js"] !== undefined;
+        const kept = cache.entryFor("/tmp/kept.js") !== undefined;
         cache.reconcileSource(sourceId, "Failing source", [], true, Date.now());
-        const dropped = cache.entries["/tmp/kept.js"] === undefined;
+        const dropped = cache.entryFor("/tmp/kept.js") === undefined;
         return fixture.expect(kept && dropped, "a failed read changed the cache, or a successful empty read kept items");
     }
 
-    // A scan keeps every configured source in its list for the next scan's removal check, even while the sources are still being asked.
-    function checkKnownSourcesSurviveScan() {
+    // A scan that starts drops the cached items of a source settings no longer configure, even one saved by an earlier run,
+    // and keeps the items of every configured source.
+    function checkRemovedSourceDroppedAtStart() {
         const component = Qt.createComponent("file://" + fixture.pluginRoot + "/src/Plugin/QML/Services/ScanOrchestrator.qml");
         if (!fixture.expect(component.status === Component.Ready, "orchestrator load " + component.errorString()))
             return false;
 
+        const cache = Services.RecentItemsCache;
+        const configured = Object.keys(Services.ProvidersManager.handlers);
+        const removedPath = fixture.fixtureRoot + "/removed-source-item.js";
+        const keptPath = fixture.fixtureRoot + "/configured-source-item.js";
+        cache.clear();
+        cache.reconcileSource("removed-ide-identifier", "Removed IDE", [{
+            "path": removedPath,
+            "kind": "file",
+            "openedAt": Date.now()
+        }], true, Date.now());
+        if (configured.length > 0)
+            cache.reconcileSource(configured[0], "Configured IDE", [{
+            "path": keptPath,
+            "kind": "file",
+            "openedAt": Date.now()
+        }], true, Date.now());
+
+        cache.commit();
         const orchestrator = component.createObject(null, {
             "pluginService": pluginService
         });
         orchestrator.refresh();
-        const knownSources = orchestrator.knownSourceIds.slice();
-        // Every source the scan loaded is a configured source, so the known list must match the loaded handlers.
-        const configuredCount = Object.keys(Services.ProvidersManager.handlers).length;
+        const removedDropped = cache.entryFor(removedPath) === undefined;
+        const configuredKept = configured.length > 0 && cache.entryFor(keptPath) !== undefined;
         orchestrator.destroy();
-        return fixture.expect(knownSources.length > 0 && knownSources.length === configuredCount, "a scan lost configured sources from its list of known sources: " + JSON.stringify(knownSources));
+        cache.clear();
+        return fixture.expect(configured.length > 0 && removedDropped && configuredKept, "a scan start did not drop the items of an unconfigured source, or dropped a configured one");
     }
 
 }

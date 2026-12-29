@@ -58,8 +58,6 @@ QtObject {
     // Debounces icon refreshes so a burst of finished SVG reads causes one revision bump.
     property Timer refreshTimer
 
-    signal iconsChanged()
-
     // Queue each SVG only once and return its cached content when ready.
     function svgFor(iconPath) {
         if (!iconPath || !iconPath.toLowerCase().endsWith(".svg"))
@@ -266,6 +264,12 @@ QtObject {
         return descriptor;
     }
 
+    // Queue the icon files that these items need, so a later search already finds them loaded. Nothing is returned and no search is asked for.
+    function prefetchIcons(items, showBadges) {
+        refreshBadges();
+        for (const item of items) iconFor(item, showBadges)
+    }
+
     // Build the badge pieces ahead of time. The Git and remote markers are built once. An IDE badge is built when its icon first
     // appears among the providers, and dropped when no provider uses it any more. Nothing is built for an individual result.
     function refreshBadges() {
@@ -317,7 +321,10 @@ QtObject {
         onTriggered: {
             root.revision++;
             root.refreshBadges();
-            root.iconsChanged();
+            // Logged only in dev mode: each icon revision asks the launcher to search again, so this shows when the icons change the results.
+            if (Logger.isDevMode)
+                Logger.debug("icons", "at " + Logger.clock() + " icon revision " + root.revision + " with " + Object.keys(root.svgContents).length + " svg files cached and " + root.svgQueue.length + " queued");
+
         }
     }
 

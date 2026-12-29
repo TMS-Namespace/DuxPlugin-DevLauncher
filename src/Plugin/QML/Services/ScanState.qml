@@ -15,6 +15,8 @@ QtObject {
     property double refreshRequestedAt: 0
     // When a setting that changes scan or launcher results was last saved.
     property double settingsRevision: 0
+    // True while a scan runs that started with no cached list, so the launcher shows only its placeholder until the scan publishes.
+    property bool scanReplacesEmptyList: false
 
     // Emitted for each refresh request so the scan can start, or queue its work behind a running scan.
     signal refreshRequested()
@@ -33,6 +35,11 @@ QtObject {
     function announceSettingsChange(now) {
         settingsRevision = now;
         settingsChanged();
+    }
+
+    // Record whether a scan is running now, and whether it started with no cached list to show.
+    function setScanRunning(running, startedWithoutList) {
+        scanReplacesEmptyList = running === true && startedWithoutList === true;
     }
 
     // Publish the time and source errors of a finished scan.
