@@ -28,6 +28,7 @@ A [Dux Shell](https://github.com/duxlabs-dev/dux-shell) launcher plugin. It find
 
 - Dux Shell (DMS) 2.0.0 or newer.
 - These programs in `$PATH`: `find`, `timeout`, `stat`, `which`, `test`, and `xdg-open`.
+- `systemd-run`, to start each `IDE`  in its own systemd scope. Otherwise, `IDE` launches run without it.
 - Qt's `LocalStorage`, to read `Sqlite` databases of recent files.
 
 ## Items Providers/IDEs
@@ -49,6 +50,7 @@ Each provider reads its `IDE`'s own history without changing it. The default loc
 - Rider reads `product-info.json` from the installation root, two folders above the launcher. A launcher reached through a symlink, such as one in `~/.local/bin`, has no metadata beside it, so choose the real launcher in the installation's `bin` folder.
 - Some remote recent items (like entries from `SSH` sessions) can be opened only with owner IDEs, since server details are defined under that `IDE` only.
 - The plugin will check physical existence of the recent items, if the location is unmounted, it will be dropped from the search results.
+- An `IDE` that is already running keeps the scope it started in. A new launch from `Dev Launcher` hands the item to that running process, so it does not move it. Quit the `IDE` completely, then open the item from `Dev Launcher` again.
 
 ## Privacy
 
@@ -57,6 +59,8 @@ Each provider reads its `IDE`'s own history without changing it. The default loc
 
 ## Version History
 
+- **Unreleased:**
+  - Fix: Restarting the `Dux Shell` crashed or shut down the `IDEs` that were launched with the plugin. Each `IDE` launch now starts in its own `systemd` scope.
 - **v1.0.0:** initial release.
 
 ## Install

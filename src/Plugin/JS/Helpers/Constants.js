@@ -36,6 +36,10 @@ var providerValidationDebounceMilliseconds = 350;
 var maxProviderValidationPaths = 32;
 var maxAdditionalArguments = 32;
 var maxAdditionalArgumentLength = 256;
+// A launch unit name must stay below systemd's limit of 255 characters, so the length is checked before the unit is requested.
+var maxUnitNameLength = 200;
+// The random part of a launch unit name is a number below this range, written in base 36.
+var launchUnitRandomRange = 1679616;
 var launcherInitialScore = 2000;
 var settingsControlWidthFraction = 0.55;
 var maxIconLookups = 4;

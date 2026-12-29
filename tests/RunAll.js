@@ -209,8 +209,29 @@ function runQml() {
             '#!/bin/sh\nprintf "%s\\n" "$@" > "$DEV_LAUNCHER_NEOVIM_LAUNCH_FILE"\n',
             { mode: 0o755 }
         );
+        // A stand-in systemd-run records each scoped launch line, then drops its own options and runs the IDE command, so the real detached launch is checked without a window.
+        const scopeLaunchFile = path.join(fixture, "scope-launch.txt");
+        fs.writeFileSync(
+            path.join(bin, "systemd-run"),
+            [
+                "#!/bin/sh",
+                'printf "%s\\n" "$*" >> "$DEV_LAUNCHER_SCOPE_LAUNCH_FILE"',
+                'while [ "$#" -gt 0 ]; do',
+                '  case "$1" in',
+                "    --user|--scope|--collect|--quiet|--unit=*) shift ;;",
+                "    *) break ;;",
+                "  esac",
+                "done",
+                'exec "$@"',
+                ""
+            ].join("\n"),
+            { mode: 0o755 }
+        );
         const environment = {
             ...process.env,
+            // A systemd user service sets INVOCATION_ID, so the launches must be placed in scopes.
+            INVOCATION_ID: "harness-invocation",
+            DEV_LAUNCHER_SCOPE_LAUNCH_FILE: scopeLaunchFile,
             DEV_LAUNCHER_NEOVIM_LAUNCH_FILE: neovimLaunchFile,
             DEV_LAUNCHER_UNICODE_ROOT: unicodeRoot,
             QT_QPA_PLATFORM: "offscreen",
@@ -272,6 +293,19 @@ function runQml() {
         const expected = ["--reuse-window", "--profile", "Work", project];
         if (JSON.stringify(actual) !== JSON.stringify(expected))
             throw new Error("Provider launch arguments differ: " + JSON.stringify(actual));
+        // Every IDE launch must start inside its own scope, and the VS Code launch keeps its arguments after the scope options.
+        const scopeLines = fs.existsSync(scopeLaunchFile)
+            ? fs.readFileSync(scopeLaunchFile, "utf8").trimEnd().split("\n")
+            : [];
+        const scopePrefix = "--user --scope --collect --quiet --unit=app-dev-launcher-";
+        if (!scopeLines.length || !scopeLines.every((line) => line.startsWith(scopePrefix)))
+            throw new Error("IDE launches did not all start in their own scope: " + JSON.stringify(scopeLines));
+        if (
+            !scopeLines.some(
+                (line) => line.startsWith(scopePrefix + "vscode-") && line.endsWith(" " + expected.join(" "))
+            )
+        )
+            throw new Error("VS Code launch was not placed in its scope: " + JSON.stringify(scopeLines));
         const systemPaths = fs.readFileSync(systemLaunchFile, "utf8").trimEnd().split("\n");
         if (!systemPaths.includes(fixture) || !systemPaths.includes(project))
             throw new Error(
