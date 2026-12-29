@@ -3,6 +3,21 @@
 .import "IconComposition.js" as IconComposition
 // Rules: Pure icon descriptor choice: no QML types, no logging, no I/O; the SVG composition lives in IconComposition.js.
 
+// The items that the icon prefetch needs, read from the cache entries: each path, its kind, and the IDE ids that reported it.
+function prefetchItems(entries) {
+    return entries.map(function (entry) {
+        const sourceProviders = entry.sources.map(function (source) {
+            return source.id;
+        });
+        return {
+            path: entry.path,
+            kind: entry.kind,
+            sourceProviders: sourceProviders,
+            sourceProvider: sourceProviders[0] || ""
+        };
+    });
+}
+
 // Prefer the file service's icon, then choose a themed fallback for each item kind.
 function iconCandidates(kind, iconName) {
     const candidates = iconName ? [iconName] : [];

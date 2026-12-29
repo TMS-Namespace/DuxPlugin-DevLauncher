@@ -2,6 +2,7 @@
 // Every scan source is a provider: IDEs read their history, and each scanned folder is a folder provider.
 import "../../JS/Helpers/ConfigurationRules.js" as ConfigurationRules
 import "../../JS/Helpers/Constants.js" as Constants
+import "../../JS/Helpers/IconRules.js" as IconRules
 import "../../JS/Helpers/RepositoryNotificationRules.js" as RepositoryNotificationRules
 import "../BackgroundWorkers"
 import QtQuick
@@ -14,13 +15,13 @@ Item {
     property string activeConfiguration: ""
     property bool rescanPending: false
     property bool scanRunning: false
+    // When the running scan started, so its duration can be logged when it publishes.
+    property double scanBegan: 0
     // When the last scan finished, read from the shared scan state; zero until a scan has finished.
     readonly property double lastScanAt: ScanState.scannedAt
     property var pendingProviderIds: []
     property var providerNames: ({
     })
-    // The sources of the previous scan; a source that disappears from settings is dropped from the cache.
-    property var knownSourceIds: []
     property var providerErrors: []
     property var observedFolders: []
     property var pendingNewFolders: []
@@ -55,6 +56,28 @@ Item {
         ScanState.invalidateScan();
     }
 
+    // Load the providers of these settings and keep their display names. The scan and the warm-up both load sources this way.
+    function loadSources(scanSettings) {
+        const scanConfigs = scanConfigurations(scanSettings);
+        ProvidersManager.reload(scanConfigs);
+        const names = {
+        };
+        for (const provider of scanConfigs) names[provider.id] = provider.name
+        providerNames = names;
+        return scanConfigs;
+    }
+
+    // Runs once, after the warm-up delay: load the providers and queue the icons of the saved list, so the first search has them.
+    // A running scan owns the providers, so a warm-up that finds one running is skipped; its icons then load on the next search.
+    function warmUp() {
+        if (!pluginService || scanRunning)
+            return ;
+
+        loadSources(JSON.parse(configuration()));
+        ResultItemIcon.prefetchIcons(IconRules.prefetchItems(RecentItemsCache.ordered), DataStorage.load("showBadges", Constants.showBadges) !== false);
+        Logger.debug("icons", "at " + Logger.clock() + " queued icons for " + RecentItemsCache.ordered.length + " saved items");
+    }
+
     // Start one bounded scan, leaving a changed configuration pending until it finishes.
     function refresh() {
         if (!pluginService)
@@ -75,22 +98,16 @@ Item {
         activeConfiguration = nextConfiguration;
         notificationFolders = pendingNewFolders;
         pendingNewFolders = [];
-        const scanConfigs = scanConfigurations(scanSettings);
-        ProvidersManager.reload(scanConfigs);
-        const names = {
-        };
-        for (const provider of scanConfigs) names[provider.id] = provider.name
-        providerNames = names;
-        Logger.debug("scan", "configured " + Object.keys(ProvidersManager.handlers).length + " sources and " + scanSettings.folders.length + " folders");
+        const scanConfigs = loadSources(scanSettings);
+        Logger.debug("scan", "at " + Logger.clock() + " configured " + Object.keys(ProvidersManager.handlers).length + " sources and " + scanSettings.folders.length + " folders");
         pendingProviderIds = Object.keys(ProvidersManager.handlers);
-        const removedSourceIds = knownSourceIds.filter(function(id) {
-            return !pendingProviderIds.includes(id);
-        });
-        RecentItemsCache.dropSources(removedSourceIds, Date.now());
-        // A copy: the pending list is emptied as each source is asked, and the known list must keep every source of this scan.
-        knownSourceIds = pendingProviderIds.slice();
+        // Sources the cache holds that are no longer configured, including those saved before this run, are dropped at once.
+        RecentItemsCache.dropSourcesNotIn(pendingProviderIds, Date.now());
         providerErrors = [];
         scanRunning = true;
+        // A scan that starts with nothing cached replaces the empty list only when it publishes, so the list shows its placeholder until then.
+        ScanState.setScanRunning(true, RecentItemsCache.ordered.length === 0);
+        scanBegan = Logger.isDevMode ? Date.now() : 0;
         mountScanner.read(function(mounts) {
             if (!root)
                 return ;
@@ -173,6 +190,8 @@ Item {
     function publish() {
         scanRunning = false;
         RecentItemsCache.commit();
+        // The shared state is cleared before the publish signal, so a launcher redraw it triggers reads the finished scan.
+        ScanState.setScanRunning(false, false);
         // Scan errors of every source are published for the settings page, which shows each one on its own row.
         const loadFailures = ProvidersManager.loadErrors.map(function(error) {
             return {
@@ -188,7 +207,9 @@ Item {
         if (newlyAddedErrors.length)
             ErrorHandler.report("scan", newlyAddedErrors.join("\n"));
 
-        Logger.debug("scan", "finished with " + RecentItemsCache.ordered.length + " cached items");
+        if (Logger.isDevMode)
+            Logger.debug("scan", "at " + Logger.clock() + " finished with " + RecentItemsCache.ordered.length + " cached items in " + (Date.now() - scanBegan) + " ms");
+
         if (rescanPending || configuration() !== activeConfiguration) {
             rescanPending = false;
             invalidate();
@@ -199,6 +220,9 @@ Item {
         DataStorage.configure(pluginService);
         RecentItemsCache.start();
         if (pluginService)
+            warmUpTimer.restart();
+
+        if (pluginService)
             observedFolders = folderIds({
             "folders": ConfigurationRules.folderEntries(DataStorage.load("folders", Constants.folders))
         });
@@ -208,10 +232,22 @@ Item {
         DataStorage.configure(pluginService);
         RecentItemsCache.start();
         if (pluginService)
+            warmUpTimer.restart();
+
+        if (pluginService)
             observedFolders = folderIds({
             "folders": ConfigurationRules.folderEntries(DataStorage.load("folders", Constants.folders))
         });
 
+    }
+
+    // Runs the warm-up once, a fixed delay after the plugin starts, so the shell is not slowed down while it starts.
+    Timer {
+        id: warmUpTimer
+
+        interval: Constants.warmUpDelayMilliseconds
+        repeat: false
+        onTriggered: root.warmUp()
     }
 
     Connections {

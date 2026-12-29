@@ -151,9 +151,12 @@ assert.equal(
     })[0].provider,
     ""
 );
-const usage = rules.recordLaunch({}, "/tmp/project", codeId, now, 10);
-assert.equal(usage["/tmp/project"].count, 1);
-assert.equal(usage["/tmp/project"].ide, codeId);
+// The usage map is keyed by the item's GUID, never by its path.
+const itemId = "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed";
+const usage = rules.recordLaunch({}, itemId, codeId, now, 10);
+assert.equal(usage[itemId].count, 1);
+assert.equal(usage[itemId].ide, codeId);
+assert.equal(usage["/tmp/project"], undefined);
 
 // Cached ranking and filtering must use the same date as the subtitle, even before a source-date refresh is due.
 const changedSource = entry("/tmp/changed", now - day, 0, [{ id: codeId, name: "Code", openedAt: now - 5 * day }]);

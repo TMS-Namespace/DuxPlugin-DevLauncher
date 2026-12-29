@@ -1,4 +1,4 @@
-// ProviderIdentity.js - Create and check stable identifiers for configured IDE installations.
+// ProviderIdentity.js - Create and check stable GUIDs for configured IDE installations, folders, and recent items.
 .pragma library
 .import "../Contracts/PluginError.js" as PluginError
 
@@ -9,7 +9,7 @@ function valid(value) {
     return typeof value === "string" && UUID_PATTERN.test(value);
 }
 
-// Give a new installation a unique version 4 UUID.
+// Give a new stored object, such as an installation or a recent item, a unique version 4 UUID.
 function create(existingIds) {
     const used = existingIds || [];
     for (let attempt = 0; attempt < 8; attempt++) {

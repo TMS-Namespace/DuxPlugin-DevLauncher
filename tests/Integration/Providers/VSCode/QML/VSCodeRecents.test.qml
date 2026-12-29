@@ -79,7 +79,7 @@ QtObject {
             "entries": []
         }, Date.now());
         reader.abandonRead();
-        return fixture.expect(answer && answer.count === 0 && answer.message === "" && answer.succeeded && !Services.RecentItemsCache.entries[path], "cleared history retained its cached items");
+        return fixture.expect(answer && answer.count === 0 && answer.message === "" && answer.succeeded && !Services.RecentItemsCache.entryFor(path), "cleared history retained its cached items");
     }
 
     reader: Providers.VSCodeRecents {

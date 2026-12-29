@@ -33,6 +33,12 @@ QtObject {
 
     }
 
+    // The local time of day with milliseconds, so lines from different parts of the plugin can be placed on one timeline.
+    function clock() {
+        const moment = new Date();
+        return String(moment.getHours()).padStart(2, "0") + ":" + String(moment.getMinutes()).padStart(2, "0") + ":" + String(moment.getSeconds()).padStart(2, "0") + "." + String(moment.getMilliseconds()).padStart(3, "0");
+    }
+
     function debug(scope, message) {
         write("debug", scope, message);
     }
