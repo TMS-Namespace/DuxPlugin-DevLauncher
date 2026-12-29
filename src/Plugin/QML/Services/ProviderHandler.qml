@@ -1,6 +1,7 @@
 // ProviderHandler.qml - The only facade allowed to call an IDE provider's JavaScript API.
 // Rules: Only this facade calls a provider's JavaScript API, and a source that is not launchable never opens items.
 import "../../JS/Contracts/PluginError.js" as PluginError
+import "../../JS/Helpers/LaunchScopeRules.js" as LaunchScopeRules
 import "../../JS/Helpers/ProviderValidationRules.js" as ValidationRules
 import "../Contracts"
 import QtQml
@@ -36,12 +37,21 @@ QtObject {
         return activeReader && activeReader.read(api, properties, callback, FileMetadataService.statPath);
     }
 
-    // Let the provider build all switches and arguments before executing them.
+    // Let the provider build all switches and arguments, then start the IDE in its own systemd scope when the shell runs under systemd.
     function launch(path, kind) {
         if (!launchable)
             throw new PluginError.PluginError(PluginError.Code.PROVIDER_CONFIG, "This source cannot open items.", "not launchable");
 
-        Quickshell.execDetached(api.launchArgs(path, properties, Quickshell.env("HOME"), kind));
+        const launchArguments = api.launchArgs(path, properties, Quickshell.env("HOME"), kind);
+        const command = LaunchScopeRules.launchCommand({
+            "argumentsList": launchArguments,
+            "providerType": properties.providerType,
+            "invocationId": Quickshell.env("INVOCATION_ID"),
+            "runtimeDirectory": Quickshell.env("XDG_RUNTIME_DIR"),
+            "milliseconds": Date.now(),
+            "randomValue": Math.random()
+        });
+        Quickshell.execDetached(command);
     }
 
     // Keep executable and history validation inside the provider boundary.
