@@ -1,12 +1,13 @@
 // RecentItemsStorage.js - Encode the ordered recent-items cache for saving, and decode a saved list back into valid entries.
-.pragma library
-.import "../Helpers/ProviderIdentity.js" as ProviderIdentity
 // Rules: Pure format handling for the saved recent-items list; it returns plain data and never touches storage, QML types or logging.
+.pragma library
+.import "../Helpers/Providers/ProviderIdentity.js" as ProviderIdentity
+
 // A saved entry that does not match the current shape is dropped and counted, and is never guessed at.
 // Every entry needs its GUID; an entry from the earlier format has none, so it is dropped and the next scan rebuilds it.
-
 // Copy each cache entry into plain data that can be saved as JSON, with its own copy of each source record.
 // The icon name of each entry comes from the parallel list iconNames; an entry with no name read yet is saved with "".
+
 function encode(entries, iconNames) {
     return entries.map(function (entry, index) {
         return Object.assign({}, entry, {

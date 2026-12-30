@@ -1,7 +1,7 @@
 // DateRefresher.qml - Read the modification times of many paths in batches, one stat process at a time, and report once.
-// Only explicit absence errors remove paths; unreadable paths and failed commands keep their cached entries.
+// Rules: Only explicit absence errors remove paths; unreadable paths and failed commands keep their cached entries.
 import "../../JS/Helpers/Constants.js" as Constants
-import "../../JS/Helpers/StatBatchRules.js" as StatBatchRules
+import "../../JS/Helpers/Scan/StatBatchRules.js" as StatBatchRules
 import QtQml
 import QtQuick
 import Quickshell.Io
@@ -21,6 +21,8 @@ QtObject {
     property Component workerType
     // Stops a batch that never answers, so the refresh cannot stall; that batch is treated as timed out.
     property Timer watchdog
+    // The refresher abandons a stat batch that has not answered by then; the batch itself is already bounded by its timeout.
+    readonly property int statBatchWatchdogMilliseconds: 12000
 
     // Start one refresh over the given paths; the callback receives the modification times and the paths that did not answer.
     function refresh(paths, completed) {
@@ -112,6 +114,7 @@ QtObject {
 
             // Diagnostics must stay in English so missing paths can be recognised.
             environment: Constants.commandEnvironment
+            // Record the exit code; the batch settles once both output streams have also finished.
             onExited: function(exitCode) {
                 exitStatus = exitCode;
                 exited = true;
@@ -119,6 +122,7 @@ QtObject {
             }
 
             stdout: StdioCollector {
+                // Keep the standard output, which holds the modification times.
                 onStreamFinished: {
                     batchProcess.outputText = text;
                     batchProcess.streamed = true;
@@ -127,6 +131,7 @@ QtObject {
             }
 
             stderr: StdioCollector {
+                // Keep the error output, which names the paths that do not exist.
                 onStreamFinished: {
                     batchProcess.errorText = text;
                     batchProcess.errorStreamed = true;
@@ -139,13 +144,14 @@ QtObject {
     }
 
     watchdog: Timer {
-        interval: Constants.statBatchWatchdogMilliseconds
+        interval: root.statBatchWatchdogMilliseconds
         repeat: false
+        // Give up on a batch that never answers and finish it with the timeout exit code.
         onTriggered: {
             if (!root.running)
                 return ;
 
-            root.finishBatch(124, "", "");
+            root.finishBatch(Constants.timeoutExitCode, "", "");
         }
     }
 

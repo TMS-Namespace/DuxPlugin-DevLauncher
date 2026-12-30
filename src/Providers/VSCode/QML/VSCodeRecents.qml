@@ -1,6 +1,6 @@
 // VSCodeRecents.qml - Read VS Code history sources and return normalized recent items.
 // Rules: One source is read at a time, each step has a watchdog, and a late answer from an earlier step is ignored. A source that cannot be read is skipped, and the previous cache is kept when no source can be read.
-import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
+import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
 import "../JS/VSCodeConstants.js" as Constants
 import "../JS/VSCodeHistoryPayload.js" as HistoryPayload
 import QtQml
@@ -11,6 +11,8 @@ import Quickshell.Io
 QtObject {
     id: root
 
+    // The step that reads a JSON history file, which is also the payload format name that decodes it.
+    readonly property string jsonStep: "json"
     property bool running: false
     property var api: null
     property var properties: null
@@ -85,7 +87,7 @@ QtObject {
         sourcePath = PathRules.expand(source.path, Quickshell.env("HOME"), Quickshell.env("XDG_CONFIG_HOME"));
         sourceKey = source.key;
         if (sourcePath.endsWith(".json"))
-            startStep("json");
+            startStep(jsonStep);
         else
             startStep("sqliteStat");
     }
@@ -96,7 +98,7 @@ QtObject {
         stepId++;
         watchdog.restart();
         const current = stepId;
-        if (nextPhase === "json") {
+        if (nextPhase === jsonStep) {
             releaseReader();
             reader = textReaderType.createObject(root, {
                 "owner": root,
@@ -166,7 +168,7 @@ QtObject {
     function processJson(succeeded, text) {
         if (succeeded) {
             try {
-                history = HistoryPayload.decode(text, sourceKey, "json");
+                history = HistoryPayload.decode(text, sourceKey, jsonStep);
                 if (history) {
                     stepId++;
                     phase = "jsonStat";
@@ -233,6 +235,7 @@ QtObject {
 
             printErrors: false
             onLoaded: owner.textAnswered(step, true, text())
+            // Answer for a history file that could not be loaded, so the next source is tried.
             onLoadFailed: function(error) {
                 owner.textAnswered(step, false, "");
             }

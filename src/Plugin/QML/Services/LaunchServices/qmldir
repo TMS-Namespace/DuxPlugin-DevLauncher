@@ -1,0 +1,2 @@
+module DevLauncher.Services.LaunchServices
+singleton SystemOpener 1.0 SystemOpener.qml

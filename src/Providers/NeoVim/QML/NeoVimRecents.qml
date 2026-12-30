@@ -1,6 +1,6 @@
 // NeoVimRecents.qml - Read NeoVim's ShaDa history as bytes, then check which marked paths are folders.
 // Rules: The history file is read by a FileView, which starts no process; its size is checked before it is parsed. Only one find process runs, under a timeout, and a failed read keeps the previous cache.
-import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
+import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
 import "../JS/NeoVimConstants.js" as Constants
 import "../JS/NeoVimReadCommands.js" as ReadCommands
 import QtQml
@@ -12,6 +12,10 @@ import Quickshell.Io
 QtObject {
     id: root
 
+    // The phase that reads the ShaDa history file, which is the first step of a read.
+    readonly property string historyPhase: "history"
+    // The phase that checks which marked paths are folders, which is the second step of a read.
+    readonly property string directoriesPhase: "directories"
     property bool running: false
     property var api: null
     property var properties: null
@@ -39,7 +43,7 @@ QtObject {
         callback = completed;
         running = true;
         sourcePath = PathRules.expand(api.sources(properties)[0].path, Quickshell.env("HOME"), Quickshell.env("XDG_CONFIG_HOME"));
-        phase = "history";
+        phase = historyPhase;
         watchdog.restart();
         // Setting a new path starts the load itself; reload is used only for the same path, as a reload after a path change drops the load.
         if (historyFile.path === sourcePath)
@@ -51,7 +55,7 @@ QtObject {
 
     // The file answer: a missing or unreadable file fails the read; otherwise the bytes are size-checked and the marked paths are checked as folders.
     function historyAnswered(succeeded) {
-        if (!running || phase !== "history")
+        if (!running || phase !== historyPhase)
             return ;
 
         watchdog.stop();
@@ -79,7 +83,7 @@ QtObject {
             parseAndFinish([]);
             return ;
         }
-        phase = "directories";
+        phase = directoriesPhase;
         start(ReadCommands.directories(paths));
     }
 
@@ -103,7 +107,7 @@ QtObject {
     // Wait for the process exit and both streams, then parse. The folder check may exit 1 when a marked path no longer
     // exists; its output is still used, because the other paths are valid.
     function settle(readProcess) {
-        if (!running || phase !== "directories" || readProcess !== worker || !readProcess.hasExited || !readProcess.hasStreamed || !readProcess.hasErrorStreamed)
+        if (!running || phase !== directoriesPhase || readProcess !== worker || !readProcess.hasExited || !readProcess.hasStreamed || !readProcess.hasErrorStreamed)
             return ;
 
         watchdog.stop();
@@ -159,6 +163,7 @@ QtObject {
     historyFile: FileView {
         printErrors: false
         onLoaded: root.historyAnswered(true)
+        // Report that the history file could not be loaded, so the read fails.
         onLoadFailed: function(error) {
             root.historyAnswered(false);
         }
@@ -177,6 +182,7 @@ QtObject {
             property bool hasErrorStreamed: false
             property int exitStatus: -1
 
+            // Keep the exit code and try to settle, as the output streams may still be draining.
             onExited: function(exitCode) {
                 exitStatus = exitCode;
                 hasExited = true;
@@ -184,6 +190,7 @@ QtObject {
             }
 
             stdout: StdioCollector {
+                // Keep the full standard output and try to settle the read.
                 onStreamFinished: {
                     readProcess.outputText = text;
                     readProcess.hasStreamed = true;
@@ -192,6 +199,7 @@ QtObject {
             }
 
             stderr: StdioCollector {
+                // Keep the full error output and try to settle the read.
                 onStreamFinished: {
                     readProcess.errorText = text;
                     readProcess.hasErrorStreamed = true;

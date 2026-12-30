@@ -124,11 +124,11 @@ failed, not what any one plugin does.
   service lives there, such as its declaration, its API module, its constants and its validation.
 - Entry points are the only public files: `JS/Integration/<Name>Provider.js` and `QML/Integration/<Name>Provider.qml`.
   The other files of a provider are private to it.
-- **Integration boundary.** The host imports a provider only through `src/Plugin/QML/Services/ProvidersManager.qml`, which
+- **Integration boundary.** The host imports a provider only through `src/Plugin/QML/Services/ProviderServices/ProvidersManager.qml`, which
   imports both entry points and is the only host file that names a provider. A provider imports only its own folder and
   the shared contracts and helpers in `src/Plugin/JS/Contracts` and `src/Plugin/JS/Helpers`. It never imports host views,
-  services, workers or helpers. `node audit/CheckArchitecture.js` enforces both rules and runs in lint.
-- **Provider-neutral host.** The host names no concrete provider, and `audit/CheckArchitecture.js` fails when a host file
+  services, workers or helpers. `node tests/Audits/CheckArchitecture.js` enforces both rules and runs in lint.
+- **Provider-neutral host.** The host names no concrete provider, and `tests/Audits/CheckArchitecture.js` fails when a host file
   names one. The plugin's own identity (its name, plugin id, storage app id and notification name) is the only provider
   vocabulary the host keeps.
 - **Entry point contract.** The JavaScript entry extends `src/Plugin/JS/Contracts/ProviderBase.js` and overrides every method
@@ -137,8 +137,8 @@ failed, not what any one plugin does.
 - **Declaration contract.** `src/Plugin/JS/Contracts/ProviderProperties.js` lists every key a declaration has. Unknown or missing
   keys, invalid types and inconsistent limits are errors, checked as a whole when the provider loads.
 - **API contract.** `src/Plugin/JS/Contracts/ProviderApi.js` lists every method a provider API must implement. A provider whose
-  API lacks one of them fails `node audit/CheckProviders.js`.
-- **Registry.** `src/Plugin/QML/Services/ProvidersManager.qml` lists the providers the plugin loads. Adding a provider means
+  API lacks one of them fails `node tests/Audits/CheckProviders.js`.
+- **Registry.** `src/Plugin/QML/Services/ProviderServices/ProvidersManager.qml` lists the providers the plugin loads. Adding a provider means
   one folder, one `ProviderType` value, and one `ProvidersManager.qml` entry. No other host file changes.
 - Providers stay stateless. They know nothing about storage, UI, timers or other providers. Retry policy and timing are
   declared and built by the provider, not repeated by request callers.
@@ -147,8 +147,8 @@ failed, not what any one plugin does.
 - Persisted field names are a storage format decision, not a provider decision. Renaming one needs a migration in
   `src/Plugin/JS/Storage`.
 - Add a provider with one folder, one `ProviderType` value, one `ProvidersManager.qml` entry and its tests under
-  `tests/Unit/Providers/<Name>/JS/` and `tests/Integration/Providers/<Name>/QML/`. Then run `node audit/CheckProviders.js`
-  and `node audit/CheckArchitecture.js`.
+  `tests/Unit/Providers/<Name>/JS/` and `tests/Integration/Providers/<Name>/QML/`. Then run `node tests/Audits/CheckProviders.js`
+  and `node tests/Audits/CheckArchitecture.js`.
 
 ## 7. Error handling
 
@@ -223,14 +223,14 @@ failed, not what any one plugin does.
 From the repository root, run:
 
 ```sh
-node audit/Lint.js
+node tests/Audits/Lint.js
 node tests/RunAll.js
 ```
 
 To format all QML and JavaScript files, run:
 
 ```sh
-npm exec --yes --package=prettier@3.9.10 -- node audit/Format.js
+npm exec --yes --package=prettier@3.9.10 -- node tests/Audits/Format.js
 ```
 
 Add `--check` to check formatting without changing source files. QML is formatted with `qmlformat` (settings in
@@ -261,7 +261,7 @@ The native test runner allows that exact engine diagnostic only if a separate pa
 it in the same run. All other warnings still fail verification; the plugin's code is absent from that control fixture.
 
 The lint command also prepares the editor imports. After a fresh checkout or a Quickshell update, run it
-before opening the editor; `node audit/PrepareQmlImports.js` prepares only the imports. Reload the QML
+before opening the editor; `node tests/Audits/PrepareQmlImports.js` prepares only the imports. Reload the QML
 language server if it was already running. The workspace settings resolve `qs.*` through the same DMS
 interface stand-ins audited by the tests, and Qt/Quickshell through the installed QML directories.
 

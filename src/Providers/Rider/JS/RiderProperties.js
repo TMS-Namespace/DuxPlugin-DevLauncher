@@ -1,13 +1,16 @@
 // RiderProperties.js - Validate and declare one Rider installation.
-.pragma library
-.import "../../../Plugin/JS/Contracts/ProviderProperties.js" as Base
-.import "../../../Plugin/JS/Contracts/InstallationType.js" as InstallationType
-.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-.import "../../../Plugin/JS/Helpers/ArgumentRules.js" as ArgumentRules
-.import "RiderConstants.js" as Constants
-.import "RiderDescriptor.js" as Descriptor
 // Rules: Checks one Rider installation and throws PluginError for an unsupported type or invalid folder; no I/O, QML types or logging.
+.pragma library
+.import "../../../Plugin/JS/Contracts/Providers/ProviderProperties.js" as Base
+.import "../../../Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
+.import "../../../Plugin/JS/Contracts/Values/ErrorCode.js" as ErrorCode
+.import "../../../Plugin/JS/Helpers/Launch/ArgumentRules.js" as ArgumentRules
+.import "./RiderConstants.js" as Constants
+.import "./RiderDescriptor.js" as Descriptor
+
 // One Rider installation as checked plain data: its launcher type and its configuration folder.
+
 var RiderProperties = class RiderProperties extends Base.ProviderProperties {
     // Check the Rider installation type and configuration folder, and throw a PluginError when either is invalid.
     constructor(configuration) {
@@ -20,7 +23,7 @@ var RiderProperties = class RiderProperties extends Base.ProviderProperties {
             })
         )
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "This installation type is not supported by Rider.",
                 String(installationType),
                 "installationType"
@@ -28,7 +31,7 @@ var RiderProperties = class RiderProperties extends Base.ProviderProperties {
         const directory = values.config || "";
         if (!/^(\/|~\/|\$XDG_CONFIG_HOME\/)[^\u0000]*$/.test(directory))
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Choose a valid Rider configuration folder.",
                 directory,
                 "config"

@@ -1,8 +1,8 @@
 // ProviderEditor.qml - Edit one IDE with separate fields and argument rows.
 // Rules: Every edit goes to the controller as a draft; this view shows the controller's values and holds no validity logic.
-import "../../JS/Contracts/InstallationType.js" as InstallationType
+import ".."
+import "../../JS/Contracts/Values/InstallationType.js" as InstallationType
 import "../../JS/Helpers/Constants.js" as Constants
-import "../Services"
 import QtQuick
 import QtQuick.Layouts
 import qs.Common
@@ -12,6 +12,16 @@ import qs.DCommon.Widgets
 Column {
     id: root
 
+    // The field name of the IDE type, which the type selector reports and its error is shown under.
+    readonly property string typeField: "type"
+    // The field name of the IDE display name, which the name field reports and its error is shown under.
+    readonly property string nameField: "name"
+    // The field name of the IDE executable path, which the executable field reports and its error is shown under.
+    readonly property string executableField: "executable"
+    // The field name of the IDE configuration folder, which the data folder field reports and its error is shown under.
+    readonly property string configField: "config"
+    // The field name of the shared folder, which the shared folder field reports and its error is shown under.
+    readonly property string sharedField: "shared"
     required property var controller
     readonly property alias installationDropdown: installationSelect
     readonly property alias aliasRow: aliasFieldRow
@@ -132,13 +142,14 @@ Column {
         })
         currentValue: root.controller.draft.type || ""
         width: parent.width
+        // Put the chosen IDE type in the draft and check it.
         onValueChanged: function(value) {
-            root.controller.commitField("type", value);
+            root.controller.commitField(root.typeField, value);
         }
     }
 
     StyledText {
-        text: root.controller.errorFor("type")
+        text: root.controller.errorFor(root.typeField)
         visible: text !== ""
         color: Theme.error
         font.pixelSize: Theme.fontSizeSmall
@@ -176,6 +187,7 @@ Column {
             })
             currentValue: root.controller.draft.installationType || ProvidersManager.defaultsFor(root.controller.draft.type).installationType || InstallationType.Native
             dropdownWidth: Math.round(root.width * Constants.settingsControlWidthFraction)
+            // Put the chosen installation type in the draft and check it.
             onValueChanged: function(value) {
                 root.controller.commitField("installationType", value);
             }
@@ -199,9 +211,10 @@ Column {
         description: "Name this installation in the launcher."
         text: root.controller.draft.name || ""
         placeholder: "Name this installation"
-        errorText: root.controller.errorFor("name")
+        errorText: root.controller.errorFor(root.nameField)
+        // Send the typed alias to the controller.
         onEdited: function(value) {
-            root.controller.edit("name", value);
+            root.controller.edit(root.nameField, value);
         }
         onEditingFinished: root.controller.requestValidation()
     }
@@ -209,14 +222,15 @@ Column {
     LabeledFieldRow {
         id: executableFieldRow
 
-        label: installationSelect.currentValue === InstallationType.Flatpak ? "Flatpak executable path" : installationSelect.currentValue === InstallationType.Snap ? "Snap executable path" : root.controller.fieldFor("executable").label
-        description: installationSelect.currentValue === InstallationType.Flatpak ? "Choose the Flatpak executable used to start this IDE." : installationSelect.currentValue === InstallationType.Snap ? "Choose the Snap executable used to start this IDE." : root.controller.fieldFor("executable").description
+        label: installationSelect.currentValue === InstallationType.Flatpak ? "Flatpak executable path" : installationSelect.currentValue === InstallationType.Snap ? "Snap executable path" : root.controller.fieldFor(root.executableField).label
+        description: installationSelect.currentValue === InstallationType.Flatpak ? "Choose the Flatpak executable used to start this IDE." : installationSelect.currentValue === InstallationType.Snap ? "Choose the Snap executable used to start this IDE." : root.controller.fieldFor(root.executableField).description
         text: root.controller.draft.executable || ""
-        placeholder: root.controller.fieldFor("executable").placeholder
+        placeholder: root.controller.fieldFor(root.executableField).placeholder
         actionText: "Browse"
-        errorText: root.controller.errorFor("executable")
+        errorText: root.controller.errorFor(root.executableField)
+        // Send the typed executable path to the controller.
         onEdited: function(value) {
-            root.controller.edit("executable", value);
+            root.controller.edit(root.executableField, value);
         }
         onEditingFinished: root.controller.requestValidation()
         onActionRequested: root.browseExecutableRequested()
@@ -225,14 +239,15 @@ Column {
     LabeledFieldRow {
         id: dataFolderFieldRow
 
-        label: root.controller.fieldFor("config").label
-        description: root.controller.fieldFor("config").description
+        label: root.controller.fieldFor(root.configField).label
+        description: root.controller.fieldFor(root.configField).description
         text: root.controller.draft.config || ""
-        placeholder: root.controller.fieldFor("config").placeholder
+        placeholder: root.controller.fieldFor(root.configField).placeholder
         actionText: "Browse"
-        errorText: root.controller.errorFor("config")
+        errorText: root.controller.errorFor(root.configField)
+        // Send the typed data folder to the controller.
         onEdited: function(value) {
-            root.controller.edit("config", value);
+            root.controller.edit(root.configField, value);
         }
         onEditingFinished: root.controller.requestValidation()
         onActionRequested: root.browseDataFolderRequested()
@@ -241,15 +256,16 @@ Column {
     LabeledFieldRow {
         id: sharedFolderFieldRow
 
-        visible: root.controller.fieldFor("shared").kind !== ""
-        label: root.controller.fieldFor("shared").label
-        description: root.controller.fieldFor("shared").description
+        visible: root.controller.fieldFor(root.sharedField).kind !== ""
+        label: root.controller.fieldFor(root.sharedField).label
+        description: root.controller.fieldFor(root.sharedField).description
         text: root.controller.draft.shared || ""
-        placeholder: root.controller.fieldFor("shared").placeholder
+        placeholder: root.controller.fieldFor(root.sharedField).placeholder
         actionText: "Browse"
-        errorText: root.controller.errorFor("shared")
+        errorText: root.controller.errorFor(root.sharedField)
+        // Send the typed shared folder to the controller.
         onEdited: function(value) {
-            root.controller.edit("shared", value);
+            root.controller.edit(root.sharedField, value);
         }
         onEditingFinished: root.controller.requestValidation()
         onActionRequested: root.browseSharedFolderRequested()

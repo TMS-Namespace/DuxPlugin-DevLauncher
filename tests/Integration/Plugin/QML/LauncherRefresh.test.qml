@@ -1,6 +1,8 @@
 // LauncherRefresh.test.qml - A redraw reads the cache; throttled discovery never schedules work for later.
+// Rules: Test: redraws and expired throttles must not start discovery, only a new search does, and a published scan must not ask for a redraw. It clears the shared item cache before it starts.
+import "../../../../src/Plugin/JS/Contracts/Values/ResourceKind.js" as ResourceKind
 import "../../../../src/Plugin/JS/Helpers/Constants.js" as Constants
-import "../../../../src/Plugin/QML/Services" as Services
+import "../../../../src/Plugin/QML" as Plugin
 import QtQuick
 
 QtObject {
@@ -16,33 +18,44 @@ QtObject {
     // Counts the redraws that Dux is asked for, so a cache change that asks for one can be caught.
     property int redrawRequests: 0
     property Connections redrawWatcher
+    // The delay in milliseconds before the idle check reads the launcher after the throttle has expired.
+    readonly property int idleCheckIntervalMilliseconds: 150
+    // How many milliseconds short of a full refresh interval the last request is placed, so the throttle is still active.
+    readonly property int throttleShortfallMilliseconds: 50
 
     // Pretend a throttle interval is about to expire, then redraw a stale cache without changing the query.
     function startIdleCheck(next) {
         nextCheck = next;
         existingPath = fixture.fixtureRoot + "/example.js";
-        Services.RecentItemsCache.clear();
-        Services.RecentItemsCache.reconcileSource(fixture.thirdIdentifier, "Idle", [{
-            "path": existingPath,
-            "kind": "file",
-            "openedAt": Date.now()
-        }], true, Date.now());
-        Services.RecentItemsCache.commit();
+        Plugin.RecentItemsCache.clear();
+        Plugin.RecentItemsCache.reconcileSource({
+            "sourceId": fixture.thirdIdentifier,
+            "sourceName": "Idle",
+            "items": [{
+                "path": existingPath,
+                "kind": ResourceKind.File,
+                "openedAt": Date.now()
+            }],
+            "succeeded": true,
+            "now": Date.now()
+        });
+        Plugin.RecentItemsCache.commit();
         launcher = fixture.launcherComponent.createObject(null, {
             "pluginService": fixture.testPluginService
         });
-        Services.ScanState.scannedAt = Date.now();
+        Plugin.ScanState.scannedAt = Date.now();
         launcher.getItems("example");
-        Services.ScanState.scannedAt = Date.now() - Constants.refreshMilliseconds - 1;
-        launcher.lastRequest = Date.now() - Constants.refreshMilliseconds + 50;
+        Plugin.ScanState.scannedAt = Date.now() - Constants.refreshMilliseconds - 1;
+        launcher.lastRequest = Date.now() - Constants.refreshMilliseconds + throttleShortfallMilliseconds;
         launcher.getItems("example typed");
-        expectedRequest = Services.ScanState.refreshRequestedAt;
-        expectedSortCount = Services.RecentItemsCache.sortCount;
+        expectedRequest = Plugin.ScanState.refreshRequestedAt;
+        expectedSortCount = Plugin.RecentItemsCache.sortCount;
         idleCheck.start();
     }
 
     // Counts each redraw request that the launcher sends to Dux.
     redrawWatcher: Connections {
+        // Count one redraw request.
         function onRequestLauncherUpdate(changedPluginId) {
             checks.redrawRequests += 1;
         }
@@ -51,20 +64,20 @@ QtObject {
     }
 
     idleCheck: Timer {
-        interval: 150
+        interval: checks.idleCheckIntervalMilliseconds
         repeat: false
         onTriggered: {
             // Expired throttles do nothing by themselves, including when Dux redraws an unchanged query.
             checks.launcher.lastRequest = 0;
             checks.launcher.getItems("example typed");
-            const cached = Services.RecentItemsCache.entryFor(checks.existingPath);
-            if (!checks.fixture.expect(Services.ScanState.refreshRequestedAt === checks.expectedRequest && cached.statAt === 0 && Services.RecentItemsCache.sortCount === checks.expectedSortCount, "an idle redraw or expired throttle started discovery, queried dates, or reordered results"))
+            const cached = Plugin.RecentItemsCache.entryFor(checks.existingPath);
+            if (!checks.fixture.expect(Plugin.ScanState.refreshRequestedAt === checks.expectedRequest && cached.statAt === 0 && Plugin.RecentItemsCache.sortCount === checks.expectedSortCount, "an idle redraw or expired throttle started discovery, queried dates, or reordered results"))
                 return ;
 
             // A search starts with the empty query: a stale scan is requested then, even when the throttle has expired.
             checks.launcher.lastRequest = 0;
             checks.launcher.getItems("");
-            const startRequest = Services.ScanState.refreshRequestedAt;
+            const startRequest = Plugin.ScanState.refreshRequestedAt;
             if (!checks.fixture.expect(startRequest !== checks.expectedRequest, "a new search with a stale scan did not request discovery"))
                 return ;
 
@@ -73,22 +86,28 @@ QtObject {
             checks.launcher.getItems("ex");
             checks.launcher.lastRequest = 0;
             checks.launcher.getItems("exa");
-            if (!checks.fixture.expect(Services.ScanState.refreshRequestedAt === startRequest, "typing characters during a search requested discovery again"))
+            if (!checks.fixture.expect(Plugin.ScanState.refreshRequestedAt === startRequest, "typing characters during a search requested discovery again"))
                 return ;
 
             // A scan that publishes new items does not ask Dux to redraw the open list; the next search shows them.
             const redrawsBeforePublish = checks.redrawRequests;
-            Services.RecentItemsCache.reconcileSource(checks.fixture.thirdIdentifier, "Idle", [{
-                "path": checks.existingPath + ".published",
-                "kind": "file",
-                "openedAt": Date.now()
-            }], true, Date.now());
-            Services.RecentItemsCache.commit();
+            Plugin.RecentItemsCache.reconcileSource({
+                "sourceId": checks.fixture.thirdIdentifier,
+                "sourceName": "Idle",
+                "items": [{
+                    "path": checks.existingPath + ".published",
+                    "kind": ResourceKind.File,
+                    "openedAt": Date.now()
+                }],
+                "succeeded": true,
+                "now": Date.now()
+            });
+            Plugin.RecentItemsCache.commit();
             if (!checks.fixture.expect(checks.redrawRequests === redrawsBeforePublish, "a published scan asked Dux to redraw the open list"))
                 return ;
 
             // A saved setting still asks for a redraw, which shows that the counter does see redraw requests.
-            Services.ScanState.announceSettingsChange(Date.now());
+            Plugin.ScanState.announceSettingsChange(Date.now());
             if (!checks.fixture.expect(checks.redrawRequests === redrawsBeforePublish + 1, "a saved setting did not ask Dux to redraw the open list"))
                 return ;
 

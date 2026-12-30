@@ -1,4 +1,5 @@
 // SettingsGroupIcon.qml - Place a themed icon inside a Dux section header.
+// Rules: Decoration only; it stays disabled so it never takes input from the section header under it.
 import qs.Common
 import qs.DCommon.Common as DuxCommon
 import qs.DCommon.Widgets

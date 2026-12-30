@@ -1,4 +1,5 @@
 // FolderSettings.qml - Show scan folders with browse and remove actions.
+// Rules: UI only; folders are removed through the controller, and browsing is requested with a signal to the page.
 import "../../JS/Helpers/Constants.js" as Constants
 pragma ComponentBehavior: Bound
 import QtQuick

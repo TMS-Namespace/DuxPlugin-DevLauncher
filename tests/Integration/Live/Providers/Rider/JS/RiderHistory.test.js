@@ -1,10 +1,13 @@
 // RiderHistory.test.js - Opt-in read of local Rider history and installation metadata without printing private paths.
 // Rules: Opt-in live check; it reads the user's Rider history and runs the real probe only if an installation exists, and it prints counts, never paths.
+
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const source = require("../../../../../Helpers/LoadSource.cjs");
+// The number of Rider configuration folders that the live check reads at most, so a long list is sampled, not read whole.
+const MAXIMUM_FOLDER_COUNT = 20;
 const directory = path.join(os.homedir(), ".config/JetBrains");
 if (fs.existsSync(directory)) {
     const api = source("Providers/Rider/JS/RiderApi.js").create();
@@ -13,7 +16,7 @@ if (fs.existsSync(directory)) {
     const folders = fs
         .readdirSync(directory)
         .filter((name) => /^Rider/.test(name))
-        .slice(0, 20);
+        .slice(0, MAXIMUM_FOLDER_COUNT);
     let count = 0;
     for (const folder of folders) {
         const file = path.join(directory, folder, "options/recentSolutions.xml");

@@ -1,15 +1,15 @@
 // Launcher.qml - Search the ordered recent-items cache and launch the chosen item in the IDE that should open it.
 // Rules: Searches read only the ordered cache, and a launch is recorded only after its launch call returns without an error. The root is a QtObject; its details window is created on first use.
-import "../JS/Helpers/ActionRules.js" as ActionRules
-import "../JS/Helpers/AgeFilterRules.js" as AgeFilterRules
-import "../JS/Helpers/ConfigurationRules.js" as ConfigurationRules
+import "../JS/Contracts/Values/ActionOperation.js" as ActionOperation
+import "../JS/Contracts/Values/ResourceType.js" as ResourceType
 import "../JS/Helpers/Constants.js" as Constants
-import "../JS/Helpers/LauncherRules.js" as Rules
-import "../JS/Helpers/PathRules.js" as PathRules
-import "../JS/Helpers/ResultRules.js" as ResultRules
-import "../JS/Helpers/ScanPlaceholderRules.js" as ScanPlaceholderRules
-import "./Services"
-import "./Views"
+import "../JS/Helpers/Files/PathRules.js" as PathRules
+import "../JS/Helpers/Launch/ActionRules.js" as ActionRules
+import "../JS/Helpers/Launch/LauncherRules.js" as Rules
+import "../JS/Helpers/Launch/ResultRules.js" as ResultRules
+import "../JS/Helpers/Launch/ScanPlaceholderRules.js" as ScanPlaceholderRules
+import "../JS/Helpers/Settings/AgeFilterRules.js" as AgeFilterRules
+import "../JS/Helpers/Settings/ConfigurationRules.js" as ConfigurationRules
 import QtQml
 import Quickshell
 
@@ -17,6 +17,10 @@ import Quickshell
 QtObject {
     id: root
 
+    // The error scope that every launch failure is reported under.
+    readonly property string launchErrorScope: "launch"
+    // The storage key that saves the launcher prefix.
+    readonly property string triggerStorageKey: "trigger"
     property var pluginService: null
     // The plugin id that Dux uses to route launcher refresh requests back to this launcher.
     property string pluginId: Constants.pluginId
@@ -30,7 +34,6 @@ QtObject {
     // The details window type, and the one window created from it on first use; a QtObject root holds no visual items.
     property Component detailsWindowType
     property var detailsPanel: null
-    // Return only configured IDEs whose provider facades loaded and that can open items.
     // The settings a search reads, loaded once and dropped whenever a saved value changes, instead of once per keystroke.
     property var settingsSnapshot: null
     // Reloads the trigger when the plugin's saved data changes.
@@ -42,6 +45,7 @@ QtObject {
 
     signal itemsChanged()
 
+    // Return the saved settings that a search needs, loading them only when no copy is held.
     function snapshot() {
         if (!settingsSnapshot)
             settingsSnapshot = {
@@ -56,6 +60,7 @@ QtObject {
         return settingsSnapshot;
     }
 
+    // Return only configured IDEs whose provider facades loaded and that can open items.
     function availableProviders() {
         return ConfigurationRules.providers(snapshot().providers).filter(function(provider) {
             return ProvidersManager.handlerFor(provider.id) !== null && ProvidersManager.descriptorFor(provider.type).launchable === true;
@@ -131,7 +136,7 @@ QtObject {
             return {
                 "text": choice.text,
                 "icon": choice.icon,
-                "closeLauncher": choice.operation !== "details",
+                "closeLauncher": choice.operation !== ActionOperation.Details,
                 "action": function() {
                     root.executeChoice(item, choice);
                 }
@@ -144,24 +149,24 @@ QtObject {
         if (!item || !choice)
             return ;
 
-        if (choice.operation === "provider") {
+        if (choice.operation === ActionOperation.Provider) {
             executeItem(Object.assign({
             }, item, {
                 "provider": choice.provider
             }));
-        } else if (choice.operation === "system") {
+        } else if (choice.operation === ActionOperation.System) {
             executeItem(Object.assign({
             }, item, {
                 "provider": ""
             }));
-        } else if (choice.operation === "location") {
+        } else if (choice.operation === ActionOperation.Location) {
             const folder = choice.path;
             if (folder)
                 SystemOpener.launch(folder);
 
-        } else if (choice.operation === "copy")
+        } else if (choice.operation === ActionOperation.Copy)
             Quickshell.clipboardText = item.path;
-        else if (choice.operation === "details")
+        else if (choice.operation === ActionOperation.Details)
             showDetails(item);
     }
 
@@ -189,21 +194,21 @@ QtObject {
         if (!item || !item.path || !PathRules.resourcePath(item.path))
             return ;
 
-        if (PathRules.resourceType(item.path) === "remote" && (!item.provider || !Array.isArray(item.sourceProviders) || !item.sourceProviders.includes(item.provider))) {
-            ErrorHandler.reportAlways("launch", "Open this remote item using an IDE that reported it.");
+        if (PathRules.resourceType(item.path) === ResourceType.Remote && (!item.provider || !Array.isArray(item.sourceProviders) || !item.sourceProviders.includes(item.provider))) {
+            ErrorHandler.reportAlways(root.launchErrorScope, "Open this remote item using an IDE that reported it.");
             return ;
         }
         const handler = item.provider ? ProvidersManager.handlerFor(item.provider) : SystemOpener;
         if (!handler) {
             // The IDE's facade was released by a reload, so the user must be told the launch did not happen.
-            ErrorHandler.reportAlways("launch", "The selected IDE is not available. Check its settings in Dev Launcher and try again.");
+            ErrorHandler.reportAlways(root.launchErrorScope, "The selected IDE is not available. Check its settings in Dev Launcher and try again.");
             return ;
         }
         try {
             handler.launch(item.path, item.kind);
         } catch (caughtError) {
             // The toast shows only the friendly message; the raw exception goes to the log.
-            ErrorHandler.reportAlways("launch", caughtError.userMessage || "Could not open this item in the selected IDE.", caughtError.details || String(caughtError));
+            ErrorHandler.reportAlways(root.launchErrorScope, caughtError.userMessage || "Could not open this item in the selected IDE.", caughtError.details || String(caughtError));
             return ;
         }
         RecentItemsCache.recordLaunch(item.id, item.provider, Date.now());
@@ -221,7 +226,7 @@ QtObject {
     onPluginServiceChanged: {
         DataStorage.configure(pluginService);
         if (pluginService)
-            trigger = DataStorage.load("trigger", Constants.trigger);
+            trigger = DataStorage.load(root.triggerStorageKey, Constants.trigger);
 
     }
 
@@ -235,7 +240,7 @@ QtObject {
         // Reloads the trigger when this plugin's saved data changes, and ignores other plugins.
         function onPluginDataChanged(changedPluginId) {
             if (changedPluginId === root.pluginId) {
-                root.trigger = DataStorage.load("trigger", Constants.trigger);
+                root.trigger = DataStorage.load(root.triggerStorageKey, Constants.trigger);
                 root.settingsSnapshot = null;
             }
         }
@@ -246,6 +251,7 @@ QtObject {
 
     // Replaces the placeholder row once the first scan publishes; a scan that finds no change to the list asks for nothing.
     scanWatcher: Connections {
+        // Ask Dux to redraw once, only when the scanning placeholder is on screen.
         function onScanPublished() {
             if (!root.placeholderShown)
                 return ;
@@ -258,8 +264,9 @@ QtObject {
     }
 
     settingsWatcher: Connections {
+        // Drop the cached settings and last query, then ask Dux to search again.
         function onSettingsChanged() {
-            root.trigger = DataStorage.load("trigger", Constants.trigger);
+            root.trigger = DataStorage.load(root.triggerStorageKey, Constants.trigger);
             root.settingsSnapshot = null;
             root.lastQuery = null;
             root.requestLauncherUpdate();

@@ -1,15 +1,21 @@
 // ZedRecents.qml - Read Zed's workspace and file history through its own SQLite database.
 // Rules: The database file is checked with a Dux stat before it is attached, so SQLite never creates an empty file, and only one read runs at a time.
-import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
-import "../JS/ZedConstants.js" as Constants
+import "../../../Plugin/JS/Contracts/Values/ResourceKind.js" as ResourceKind
+import "../../../Plugin/JS/Helpers/Database/SqlStatements.js" as SqlStatements
+import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
 import QtQuick
 import QtQuick.LocalStorage
 import Quickshell
+import Quickshell.Io
 
 // The Zed history reader: it checks the database file exists, then reads its workspace and file rows in one query-only pass.
 QtObject {
     id: root
 
+    // The most rows that each history query returns.
+    readonly property int maxHistoryRows: 500
+    // The estimated size in bytes that Qt reserves for the Zed history database when it is opened.
+    readonly property int databaseEstimatedSize: 1024
     property bool running: false
     property var currentApi: null
     property var currentProperties: null
@@ -19,6 +25,8 @@ QtObject {
     property string databasePath: ""
     // The plugin's file service stat, which checks the database is a file before the read starts.
     property var statPath: null
+    // The provider's SQL file, which holds every statement this reader runs. It is loaded at once, so a read never waits.
+    property FileView statementFile
 
     // Check the database exists before attaching it, because SQLite otherwise creates a missing file.
     function read(api, properties, callback, statFunction) {
@@ -64,59 +72,64 @@ QtObject {
         completed(records, "", "", true);
     }
 
+    // Return one named statement from the provider's SQL file, so the query text stays in its own file.
+    function statement(name) {
+        return SqlStatements.statementNamed(statementFile.text(), name);
+    }
+
     // Attach with SQLite query-only mode for the duration of the query and release it even if the schema is unsupported.
     function readDatabase(path) {
         if (!path.startsWith("/") || path.includes("\u0000"))
             return [];
 
-        const database = LocalStorage.openDatabaseSync("DevLauncherZedHistory", "1.0", "Read Zed history", 1024);
+        const database = LocalStorage.openDatabaseSync("DevLauncherZedHistory", "1.0", "Read Zed history", databaseEstimatedSize);
         let attached = false;
         const records = [];
         try {
             database.transaction(function(transaction) {
-                transaction.executeSql("PRAGMA query_only=ON");
-                transaction.executeSql("ATTACH DATABASE ? AS zedHistory", [path]);
+                transaction.executeSql(statement("query-only"));
+                transaction.executeSql(statement("attach"), [path]);
                 attached = true;
                 const connections = {
                 };
-                const tables = transaction.executeSql("SELECT name FROM zedHistory.sqlite_master WHERE type='table' AND name='remote_connections'");
+                const tables = transaction.executeSql(statement("has-remote-connections"));
                 if (tables.rows.length) {
-                    const rows = transaction.executeSql("SELECT id, kind, host, port, user FROM zedHistory.remote_connections");
+                    const rows = transaction.executeSql(statement("remote-connections"));
                     for (let i = 0; i < rows.rows.length; i++) {
                         const connection = rows.rows.item(i);
                         connections[connection.id] = connection;
                     }
                 }
-                const workspaces = transaction.executeSql("SELECT paths, timestamp, remote_connection_id AS remoteId FROM zedHistory.workspaces WHERE paths IS NOT NULL ORDER BY timestamp DESC LIMIT ?", [Constants.MAX_HISTORY_ROWS]);
+                const workspaces = transaction.executeSql(statement("workspaces"), [maxHistoryRows]);
                 for (let i = 0; i < workspaces.rows.length; i++) {
                     const workspace = workspaces.rows.item(i);
                     for (const entry of String(workspace.paths || "").split("\n")) if (entry) {
                         records.push({
                             "path": entry,
-                            "kind": "folder",
+                            "kind": ResourceKind.Folder,
                             "timestamp": workspace.timestamp,
                             "remoteId": workspace.remoteId,
                             "connection": connections[workspace.remoteId]
                         });
                     }
                 }
-                const files = transaction.executeSql("SELECT CAST(editors.path AS TEXT) AS path, workspaces.timestamp AS timestamp, workspaces.remote_connection_id AS remoteId FROM zedHistory.editors JOIN zedHistory.workspaces USING(workspace_id) WHERE editors.path IS NOT NULL ORDER BY workspaces.timestamp DESC LIMIT ?", [Constants.MAX_HISTORY_ROWS]);
+                const files = transaction.executeSql(statement("editor-files"), [maxHistoryRows]);
                 for (let i = 0; i < files.rows.length; i++) {
                     const file = files.rows.item(i);
                     records.push({
                         "path": file.path,
-                        "kind": "file",
+                        "kind": ResourceKind.File,
                         "timestamp": file.timestamp,
                         "remoteId": file.remoteId,
                         "connection": connections[file.remoteId]
                     });
                 }
-                const navigation = transaction.executeSql("SELECT CAST(recent_navigation_history.path AS TEXT) AS path, workspaces.timestamp AS timestamp, workspaces.remote_connection_id AS remoteId FROM zedHistory.recent_navigation_history JOIN zedHistory.workspaces USING(workspace_id) WHERE recent_navigation_history.path IS NOT NULL ORDER BY workspaces.timestamp DESC LIMIT ?", [Constants.MAX_HISTORY_ROWS]);
+                const navigation = transaction.executeSql(statement("navigation-files"), [maxHistoryRows]);
                 for (let i = 0; i < navigation.rows.length; i++) {
                     const file = navigation.rows.item(i);
                     records.push({
                         "path": file.path,
-                        "kind": "file",
+                        "kind": ResourceKind.File,
                         "timestamp": file.timestamp,
                         "remoteId": file.remoteId,
                         "connection": connections[file.remoteId]
@@ -126,10 +139,16 @@ QtObject {
         } finally {
             if (attached)
                 database.transaction(function(transaction) {
-                transaction.executeSql("DETACH DATABASE zedHistory");
+                transaction.executeSql(statement("detach"));
             });
         }
         return records;
+    }
+
+    statementFile: FileView {
+        path: Qt.resolvedUrl("../SQL/history.sql")
+        blockLoading: true
+        printErrors: false
     }
 
 }

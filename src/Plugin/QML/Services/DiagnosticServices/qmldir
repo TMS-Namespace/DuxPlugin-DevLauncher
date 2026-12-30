@@ -1,0 +1,3 @@
+module DevLauncher.Services.DiagnosticServices
+singleton Logger 1.0 Logger.qml
+singleton ErrorHandler 1.0 ErrorHandler.qml

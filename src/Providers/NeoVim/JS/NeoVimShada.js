@@ -1,13 +1,16 @@
 // NeoVimShada.js - Decode NeoVim's ShaDa history: its bytes become items, and file-mark items become local paths.
+// Rules: Pure parsing: throws PluginError for damaged or oversized input and never runs a process; no QML types or logging.
 .pragma library
 .import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-.import "NeoVimConstants.js" as Constants
-.import "NeoVimMsgpack.js" as MessagePack
-// Rules: Pure parsing: throws PluginError for damaged or oversized input and never runs a process; no QML types or logging.
+.import "../../../Plugin/JS/Contracts/Values/ErrorCode.js" as ErrorCode
+.import "./NeoVimConstants.js" as Constants
+.import "./NeoVimMsgpack.js" as MessagePack
+.import "./NeoVimMsgpackReader.js" as ByteReader
 
 // Stop with one parse error for damaged history, so the previous cache is kept.
+
 function damaged(detail) {
-    throw new PluginError.PluginError(PluginError.Code.PARSE, "The NeoVim history file is damaged.", detail);
+    throw new PluginError.PluginError(ErrorCode.Parse, "The NeoVim history file is damaged.", detail);
 }
 
 // A ShaDa item count, timestamp, or length is a non-negative whole number.
@@ -18,7 +21,7 @@ function isCount(value) {
 // Walk the ShaDa items. Each item is a type, a timestamp in seconds, a data length, and then the data itself.
 // Items of other types are skipped by their length, so newer NeoVim item types do not stop the read.
 function fileMarkTimes(bytes) {
-    const reader = new MessagePack.Reader(bytes);
+    const reader = new ByteReader.Reader(bytes);
     const latest = {};
     while (!reader.atEnd()) {
         const type = MessagePack.next(reader);

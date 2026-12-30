@@ -1,3 +1,31 @@
 module DevLauncher
 Launcher 1.0 Launcher.qml
 Settings 1.0 Settings.qml
+SettingsController 1.0 Helpers/SettingsController.qml
+ScanOrchestrator 1.0 Services/ScanServices/ScanOrchestrator.qml
+singleton ScanState 1.0 Services/ScanServices/ScanState.qml
+singleton FileMetadataService 1.0 Services/CacheServices/FileMetadataService.qml
+singleton RecentItemsCache 1.0 Services/CacheServices/RecentItemsCache.qml
+singleton IconConstants 1.0 Services/IconServices/IconConstants.qml
+singleton ResultItemIcon 1.0 Services/IconServices/ResultItemIcon.qml
+ProviderHandler 1.0 Services/ProviderServices/ProviderHandler.qml
+singleton ProvidersManager 1.0 Services/ProviderServices/ProvidersManager.qml
+singleton DataStorage 1.0 Services/StorageServices/DataStorage.qml
+singleton Logger 1.0 Services/DiagnosticServices/Logger.qml
+singleton ErrorHandler 1.0 Services/DiagnosticServices/ErrorHandler.qml
+singleton SystemOpener 1.0 Services/LaunchServices/SystemOpener.qml
+FolderSettings 1.0 Views/FolderSettings.qml
+ProviderEditor 1.0 Views/ProviderEditor.qml
+DetailsWindow 1.0 Views/DetailsWindow.qml
+LabeledFieldRow 1.0 Views/LabeledFieldRow.qml
+IdeSettings 1.0 Views/IdeSettings.qml
+AgeFilterRow 1.0 Views/AgeFilterRow.qml
+AdditionalArguments 1.0 Views/AdditionalArguments.qml
+SettingsGroupIcon 1.0 Views/SettingsGroupIcon.qml
+ProviderType 1.0 Contracts/ProviderType.qml
+ProviderProperties 1.0 Contracts/ProviderProperties.qml
+ProviderLoadError 1.0 Contracts/ProviderLoadError.qml
+ProviderBase 1.0 Contracts/ProviderBase.qml
+ProviderValidator 1.0 BackgroundWorkers/ProviderValidator.qml
+DateRefresher 1.0 BackgroundWorkers/DateRefresher.qml
+MountScanner 1.0 BackgroundWorkers/MountScanner.qml

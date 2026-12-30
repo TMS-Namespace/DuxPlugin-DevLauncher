@@ -1,4 +1,5 @@
 // DTextField.qml - Match the Dux field editing signals in tests.
+// Rules: Stands in for Dux's DTextField widget and must keep its property names, types and the textEdited and editingFinished signals.
 import QtQuick
 
 Item {

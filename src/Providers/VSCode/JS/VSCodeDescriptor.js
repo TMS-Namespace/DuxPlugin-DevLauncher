@@ -1,8 +1,18 @@
 // VSCodeDescriptor.js - Declare every label, placeholder, chooser title, and field dependency the plugin needs for VS Code.
-.pragma library
-.import "VSCodeConstants.js" as Constants
-.import "../../../Plugin/JS/Contracts/InstallationType.js" as InstallationType
 // Rules: Plain declaration data only: no logic beyond returning the frozen descriptor; no QML types or logging.
+.pragma library
+.import "./VSCodeConstants.js" as Constants
+.import "../../../Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+.import "../../../Plugin/JS/Contracts/Values/FieldKind.js" as FieldKind
+.import "../../../Plugin/JS/Contracts/Values/Comparison.js" as Comparison
+
+// The Flatpak configuration folder of VS Code, which the configuration field points at.
+
+var FLATPAK_CONFIG_DIRECTORY = "~/.var/app/com.visualstudio.code/config/Code";
+// The field keys that the declared fields use, named once here.
+var EXECUTABLE_FIELD_KEY = "executable";
+var CONFIG_FIELD_KEY = "config";
+var SHARED_FIELD_KEY = "shared";
 
 // The plugin reads names, field text, and dependencies only from this declaration, never from its own literals.
 // Field kinds tell the plugin which chooser to open: an executable or a directory.
@@ -22,7 +32,7 @@ var descriptor = Object.freeze({
             type: InstallationType.Flatpak,
             iconName: Constants.FLATPAK_ID,
             executable: "/usr/bin/flatpak",
-            config: Constants.FLATPAK_CONFIG_DIRECTORY,
+            config: FLATPAK_CONFIG_DIRECTORY,
             shared: Constants.FLATPAK_SHARED_DIRECTORY
         },
         {
@@ -41,34 +51,37 @@ var descriptor = Object.freeze({
     scansFolders: false,
     fields: Object.freeze([
         Object.freeze({
-            key: "executable",
-            kind: "executable",
+            key: EXECUTABLE_FIELD_KEY,
+            kind: FieldKind.Executable,
             label: "IDE executable path",
             description: "Choose the executable used to open results.",
             placeholder: "/usr/bin/code",
             chooserTitle: "Choose IDE executable",
-            comparison: "basename"
+            comparison: Comparison.Basename
         }),
         Object.freeze({
-            key: "config",
-            kind: "directory",
+            key: CONFIG_FIELD_KEY,
+            kind: FieldKind.Directory,
             label: "IDE data folder",
             description: "Stores this installation's recent history.",
             placeholder: Constants.DEFAULT_CONFIG_DIRECTORY,
             chooserTitle: "Choose IDE data folder",
-            comparison: "exact"
+            comparison: Comparison.Exact
         }),
         Object.freeze({
-            key: "shared",
-            kind: "directory",
+            key: SHARED_FIELD_KEY,
+            kind: FieldKind.Directory,
             label: "Shared history folder",
             description: "Used by VS Code's shared recent history.",
             placeholder: Constants.DEFAULT_SHARED_STORAGE_DIRECTORY,
             chooserTitle: "Choose shared IDE storage folder",
-            comparison: "exact"
+            comparison: Comparison.Exact
         })
     ]),
-    dependents: Object.freeze({ executable: Object.freeze(["config", "shared"]), config: Object.freeze(["shared"]) })
+    dependents: Object.freeze({
+        executable: Object.freeze([CONFIG_FIELD_KEY, SHARED_FIELD_KEY]),
+        config: Object.freeze([SHARED_FIELD_KEY])
+    })
 });
 
 // Return the declaration consumed by the plugin's registry and editor.

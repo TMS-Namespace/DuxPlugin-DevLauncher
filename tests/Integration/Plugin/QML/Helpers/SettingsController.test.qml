@@ -1,6 +1,7 @@
 // SettingsController.test.qml - Check editor identity and damaged argument handling.
 // Rules: Runs in the offscreen shell; removing or cancelling an IDE must keep editor state correct, and an invalid draft must show its error only under its own field.
-import "../../../../../src/Plugin/QML/Services" as Services
+import "../../../../../src/Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+import "../../../../../src/Plugin/QML" as Plugin
 import QtQuick
 
 QtObject {
@@ -12,11 +13,13 @@ QtObject {
     readonly property string firstIdentifier: fixture.firstIdentifier
     readonly property string secondIdentifier: fixture.secondIdentifier
     readonly property string thirdIdentifier: fixture.thirdIdentifier
+    // The width in pixels of the IDE editor that the test creates.
+    readonly property int settingsEditorWidth: 1000
 
     // Build one saved IDE declaration in the current settings format.
     function savedProvider(identifier, name, extraArguments) {
         return {
-            "installationType": "native",
+            "installationType": InstallationType.Native,
             "id": identifier,
             "type": "vscode",
             "name": name,
@@ -82,7 +85,7 @@ QtObject {
     // Malformed draft values must identify their own field and appear only under that input.
     function checkErrorFieldRouting() {
         const valid = {
-            "installationType": "native",
+            "installationType": InstallationType.Native,
             "id": firstIdentifier,
             "type": "vscode",
             "name": "Valid",
@@ -116,7 +119,7 @@ QtObject {
 
             const editor = component.createObject(null, {
                 "controller": current,
-                "width": 1000
+                "width": checks.settingsEditorWidth
             });
             const labels = {
                 "name": editor.aliasRow.errorLabel,
@@ -140,7 +143,7 @@ QtObject {
     // Every text-field edit stays unverified until the user commits it or requests Save.
     function checkTextEditsWaitForCommit() {
         const valid = {
-            "installationType": "native",
+            "installationType": InstallationType.Native,
             "id": firstIdentifier,
             "type": "vscode",
             "name": "Valid",
@@ -183,7 +186,7 @@ QtObject {
             }
         };
         const result = current.duplicateError(candidate, {
-            "installationType": "native",
+            "installationType": InstallationType.Native,
             "type": "vscode",
             "executable": "/usr/bin/code"
         });
@@ -209,7 +212,7 @@ QtObject {
         const otherPath = root.fixtureRoot + "/other-root";
         const message = "Repository folder " + folderPath + " has more than 500 repositories; only the first 500 are listed.";
         root.settings.folders = [{
-            "installationType": "native",
+            "installationType": InstallationType.Native,
             "id": secondIdentifier,
             "type": "localgit",
             "folder": folderPath
@@ -218,7 +221,7 @@ QtObject {
             "type": "localgit",
             "folder": otherPath
         }];
-        Services.ScanState.providerErrors = [{
+        Plugin.ScanState.providerErrors = [{
             "providerId": secondIdentifier,
             "message": message
         }];
@@ -226,14 +229,14 @@ QtObject {
         if (!expect(current.providerErrorFor(secondIdentifier) === message && current.providerErrorFor(thirdIdentifier) === "", "folder error was not loaded onto its own row"))
             return false;
 
-        Services.ScanState.providerErrors = [];
+        Plugin.ScanState.providerErrors = [];
         return expect(current.providerErrorFor(secondIdentifier) === "", "a clean scan kept the old folder error");
     }
 
     // Editing an IDE's executable clears only the dependent defaults the provider declares, and the labels come from its descriptor.
     function checkDependentFieldsFromDescriptor() {
         const defaults = {
-            "installationType": "native",
+            "installationType": InstallationType.Native,
             "id": firstIdentifier,
             "type": "vscode",
             "name": "Defaults",
@@ -261,7 +264,7 @@ QtObject {
     // An IDE's scan error shows on that IDE's own row, and clears when a later scan publishes no error for it.
     function checkProviderErrorShown() {
         const message = "IDE history read did not finish.";
-        Services.ScanState.providerErrors = [{
+        Plugin.ScanState.providerErrors = [{
             "providerId": firstIdentifier,
             "message": message
         }];
@@ -269,7 +272,7 @@ QtObject {
         if (!expect(current.providerErrorFor(firstIdentifier) === message && current.providerErrorFor(secondIdentifier) === "", "the IDE error was not shown on its own row"))
             return false;
 
-        Services.ScanState.providerErrors = [];
+        Plugin.ScanState.providerErrors = [];
         return expect(current.providerErrorFor(firstIdentifier) === "", "a clean scan kept the old IDE error");
     }
 

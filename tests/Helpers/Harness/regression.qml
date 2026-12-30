@@ -1,4 +1,5 @@
 // regression.qml - Check the settings, launcher, folder-source, and icon-cache fixes against the real QML components.
+// Rules: Test harness: it loads the real components against stand-ins and only sequences the checks. A failed expectation or the timeout prints T:FAIL and quits, and the file stays within 150 lines.
 import QtQuick
 import Quickshell
 import qs.Common as HostCommon
@@ -49,7 +50,7 @@ ShellRoot {
         DuxCommon.Host.files = fileMetadata;
         root.controllerComponent = Qt.createComponent("file://" + root.pluginRoot + "/src/Plugin/QML/Helpers/SettingsController.qml");
         root.launcherComponent = Qt.createComponent("file://" + root.pluginRoot + "/src/Plugin/QML/Launcher.qml");
-        root.iconComponent = Qt.createComponent("file://" + root.pluginRoot + "/src/Plugin/QML/Services/ResultItemIcon.qml");
+        root.iconComponent = Qt.createComponent("file://" + root.pluginRoot + "/src/Plugin/QML/Services/IconServices/ResultItemIcon.qml");
         const components = [root.controllerComponent, root.launcherComponent, root.iconComponent];
         for (const component of components) {
             if (!expect(component.status === Component.Ready, "component load " + component.errorString()))

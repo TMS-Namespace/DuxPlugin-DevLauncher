@@ -1,4 +1,5 @@
 // shell.qml - Exercise the real Quickshell Process and launcher item lifecycle offscreen.
+// Rules: Test harness: it loads the real launcher, orchestrator and settings page against stand-ins, and holds the state shared by the check files. It must stay within 200 lines.
 import QtQuick
 import QtQuick.Window
 import Quickshell
@@ -58,7 +59,7 @@ ShellRoot {
         };
         DuxCommon.Host.files = fileMetadata;
         const launcherComponent = Qt.createComponent("file://" + Quickshell.env("DEV_LAUNCHER_PLUGIN_ROOT") + "/src/Plugin/QML/Launcher.qml");
-        const orchestratorComponent = Qt.createComponent("file://" + Quickshell.env("DEV_LAUNCHER_PLUGIN_ROOT") + "/src/Plugin/QML/Services/ScanOrchestrator.qml");
+        const orchestratorComponent = Qt.createComponent("file://" + Quickshell.env("DEV_LAUNCHER_PLUGIN_ROOT") + "/src/Plugin/QML/Services/ScanServices/ScanOrchestrator.qml");
         const settingsComponent = Qt.createComponent("file://" + Quickshell.env("DEV_LAUNCHER_PLUGIN_ROOT") + "/src/Plugin/QML/Settings.qml");
         if (launcherComponent.status !== Component.Ready || orchestratorComponent.status !== Component.Ready || settingsComponent.status !== Component.Ready) {
             console.warn("T:FAIL component load " + launcherComponent.errorString() + orchestratorComponent.errorString() + settingsComponent.errorString());
@@ -66,7 +67,7 @@ ShellRoot {
             return ;
         }
         const checksRoot = "file://" + Quickshell.env("DEV_LAUNCHER_PLUGIN_ROOT") + "/tests/Integration/Plugin/QML/";
-        const checkPaths = ["SettingsPage.test.qml", "Launcher.test.qml", "Views/IdeSettings.test.qml", "Services/ScanOrchestrator.test.qml"];
+        const checkPaths = ["Settings.test.qml", "Launcher.test.qml", "Views/IdeSettings.test.qml", "Services/ScanServices/ScanOrchestrator.test.qml"];
         const checkComponents = checkPaths.map(function(relativePath) {
             return Qt.createComponent(checksRoot + relativePath);
         });
@@ -159,10 +160,12 @@ ShellRoot {
         // Dux listens for this signal to search the launcher again.
         signal requestLauncherUpdate(string pluginId)
 
+        // Return a saved setting, or the default when it is not saved.
         function loadPluginData(pluginId, name, defaultValue) {
             return root.settings[name] !== undefined ? root.settings[name] : defaultValue;
         }
 
+        // Save a setting, count the save and signal that plugin data changed.
         function savePluginData(pluginId, name, value) {
             root.settings[name] = value;
             root.pluginDataChanges++;
@@ -170,10 +173,12 @@ ShellRoot {
             return true;
         }
 
+        // Return a global variable, or the default when it is not set.
         function getGlobalVar(pluginId, name, defaultValue) {
             return root.globals[name] !== undefined ? root.globals[name] : defaultValue;
         }
 
+        // Store a global variable here and in the host stand-in, then signal the change.
         function setGlobalVar(pluginId, name, value) {
             root.globals[name] = value;
             DuxServices.PluginService.setGlobalVar(pluginId, name, value);

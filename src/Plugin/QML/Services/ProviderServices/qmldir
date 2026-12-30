@@ -1,0 +1,3 @@
+module DevLauncher.Services.ProviderServices
+ProviderHandler 1.0 ProviderHandler.qml
+singleton ProvidersManager 1.0 ProvidersManager.qml

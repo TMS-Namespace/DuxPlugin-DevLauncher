@@ -1,10 +1,33 @@
 // RunAll.js - Exercise pure rules and real offscreen QML entry points.
 // Rules: Runs every node unit test and the offscreen QML harnesses; any failed command, missing pass marker, or diagnostic fails the run.
+
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { encodeShada } = require("./Helpers/ShadaFixture.cjs");
+const { copyScript, fixtureRoot, readFixture } = require("./Helpers/Fixtures.cjs");
+
+// The number of folders under the many-root fixture, which is the repository cap, so the folder after them is reported.
+const REPOSITORY_CAP_FIXTURE_FOLDER_COUNT = 500;
+// The fixture time stamp of the NeoVim ShaDa header entry, which is only a value the reader accepts.
+const NEOVIM_HEADER_TIMESTAMP = 1700000000;
+// The ShaDa entry type that stores a file mark, as NeoVim's ShaDa format defines it.
+const NEOVIM_FILE_MARK_ENTRY_TYPE = 10;
+// The fixture time stamp of the NeoVim file mark for the project's main file.
+const NEOVIM_MAIN_FILE_MARK_TIMESTAMP = 1700000100;
+// The fixture time stamp of the NeoVim file mark for the project folder.
+const NEOVIM_FOLDER_MARK_TIMESTAMP = 1700000200;
+// The fixture time stamp of the NeoVim file mark for a path that no longer exists.
+const NEOVIM_MISSING_MARK_TIMESTAMP = 1700000300;
+// The fixture time stamp of the NeoVim file mark for a remote path.
+const NEOVIM_REMOTE_MARK_TIMESTAMP = 1700000400;
+// The milliseconds a real QML harness may run before the runner stops it.
+const QML_HARNESS_TIMEOUT_MILLISECONDS = 12000;
+// The milliseconds a live QML harness may run before the runner stops it.
+const LIVE_HARNESS_TIMEOUT_MILLISECONDS = 8000;
+// How many times the runner checks for the stand-in terminal's launch file, each check followed by a short sleep.
+const NEOVIM_LAUNCH_WAIT_ATTEMPTS = 50;
 
 // Run one command with its output passed through to the console, and throw if it exits non-zero.
 function run(command, argumentsList, options = {}) {
@@ -13,7 +36,8 @@ function run(command, argumentsList, options = {}) {
 }
 
 // Run one Quickshell harness and fail on its pass marker, any diagnostic, or a non-zero exit.
-function runShell(shellFile, environment, timeout, passMarker, label) {
+function runShell(request) {
+    const { shellFile, environment, timeout, passMarker, label } = request;
     const result = spawnSync("quickshell", ["-p", shellFile], {
         cwd: path.resolve(__dirname, ".."),
         env: environment,
@@ -60,16 +84,14 @@ function runQml() {
         ])
             fs.writeFileSync(
                 path.join(fixture, "icons", iconName + ".svg"),
-                '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="' +
-                    color +
-                    '"/></svg>'
+                readFixture("plain-icon.svg").replace("COLOR", color)
             );
         fs.mkdirSync(path.join(project, ".git"), { recursive: true });
         fs.mkdirSync(path.join(secondProject, ".git"), { recursive: true });
         fs.mkdirSync(path.join(fixture, "unreadable"), { mode: 0o000 });
         fs.mkdirSync(path.join(fixture, "private-stat"), { mode: 0o000 });
         // A folder with exactly the repository cap lets the regression harness prove that the next folder is reported.
-        for (let index = 0; index < 500; index++)
+        for (let index = 0; index < REPOSITORY_CAP_FIXTURE_FOLDER_COUNT; index++)
             fs.mkdirSync(path.join(fixture, "many-root", "repo-" + index, ".git"), { recursive: true });
         fs.writeFileSync(recentFile, "export const fixture = true;\n");
         // Injected launcher items must exist, because a stat refresh drops the items whose files are missing.
@@ -108,41 +130,18 @@ function runQml() {
         ]);
         // A history database under a path with an apostrophe checks that the SQLite path quoting keeps the read working.
         fs.mkdirSync(path.join(fixture, "it's"), { recursive: true });
+        run("python3", [path.join(fixtureRoot, "write-vscode-state.py"), path.join(fixture, "it's", "state.vscdb")]);
         run("python3", [
-            "-c",
-            "import sqlite3,sys,json; database=sqlite3.connect(sys.argv[1]); database.execute('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)'); database.execute('INSERT INTO ItemTable VALUES (?, ?)', ('history.recentlyOpenedPathsList', json.dumps({'entries':[{'folderUri':'file:///apostrophe-marker'}]}))); database.commit()",
-            path.join(fixture, "it's", "state.vscdb")
-        ]);
-        run("python3", [
-            "-c",
-            "import sqlite3,sys,json; database=sqlite3.connect(sys.argv[1]); database.execute('CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)'); database.execute('INSERT INTO ItemTable VALUES (?, ?)', ('history.recentlyOpenedPathsList', json.dumps({'entries':[{'folderUri':sys.argv[2]}]}))); database.commit()",
+            path.join(fixtureRoot, "write-vscode-state.py"),
             path.join(secondDataFolder, "User", "globalStorage", "state.vscdb"),
             "file://" + secondProject
         ]);
-        fs.writeFileSync(
-            code,
-            '#!/bin/sh\nfor argument do\n  if [ "$argument" = "--bad-switch" ]; then printf "Warning: bogus-switch is not in the list of known options\\n" >&2; fi\n  if [ "$argument" = "--version" ]; then printf "1.99.0\\n"; exit 0; fi\ndone\nprintf "%s\\n" "$@" > "$DEV_LAUNCHER_LAUNCH_FILE"\n',
-            { mode: 0o755 }
-        );
-        fs.writeFileSync(
-            snap,
-            '#!/bin/sh\ncase "$1" in\n list) printf "Name Version Revision\\n%s 1.0 1\\n" "$2";;\n run) printf "%s\\n" "$@" >> "$DEV_LAUNCHER_SNAP_LAUNCH_FILE";;\n *) exit 1;;\nesac\n',
-            { mode: 0o755 }
-        );
-        fs.writeFileSync(otherCode, '#!/bin/sh\nprintf "1.99.0\\n"\n', { mode: 0o755 });
-        fs.writeFileSync(
-            codeInsiders,
-            '#!/bin/sh\nfor argument do\n  if [ "$argument" = "--bad-switch" ]; then printf "Warning: bogus-switch is not in the list of known options\\n" >&2; fi\ndone\nprintf "1.99.0\\n"\n',
-            { mode: 0o755 }
-        );
-        fs.writeFileSync(systemOpen, '#!/bin/sh\nprintf "%s\\n" "$@" >> "$DEV_LAUNCHER_SYSTEM_LAUNCH_FILE"\n', {
-            mode: 0o755
-        });
-        fs.writeFileSync(
-            find,
-            '#!/bin/sh\ncase "$1" in */blocked-root) printf "find: %s: Permission denied\\n" "$1" >&2; exit 1;; esac\nexec /usr/bin/find "$@"\n',
-            { mode: 0o755 }
-        );
+        copyScript("ide-code.sh", code);
+        copyScript("ide-snap.sh", snap);
+        copyScript("ide-code-version.sh", otherCode);
+        copyScript("ide-insiders.sh", codeInsiders);
+        copyScript("system-open.sh", systemOpen);
+        copyScript("find-blocked.sh", find);
         fs.mkdirSync(path.join(fixture, "absent", "db", "0-stable"), { recursive: true });
         const riderConfig = path.join(fixture, "RiderConfigs", "Rider2025.2", "options");
         const riderOlder = path.join(fixture, "RiderConfigs", "Rider2024.1", "options");
@@ -154,13 +153,10 @@ function runQml() {
         fs.mkdirSync(path.dirname(riderBinary), { recursive: true });
         fs.writeFileSync(
             path.join(riderConfig, "recentSolutions.xml"),
-            '<application><component name="RiderRecentProjectsManager"><option name="additionalInfo"><map><entry key="/tmp/Rider &amp; 日本語"><value><RecentProjectMetaInfo><option name="projectOpenTimestamp" value="1700000000000"/></RecentProjectMetaInfo></value></entry><entry key="$USER_HOME$/project.sln"><value><RecentProjectMetaInfo><option name="projectOpenTimestamp" value="1600000000000"/></RecentProjectMetaInfo></value></entry></map></option></component></application>'
+            readFixture("rider-recent-solutions-compact.xml")
         );
-        fs.writeFileSync(
-            path.join(riderOlder, "recentSolutions.xml"),
-            '<application><component name="RiderRecentProjectsManager"><option name="additionalInfo"><map><entry key="/tmp/Rider &amp; 日本語"><value><RecentProjectMetaInfo><option name="projectOpenTimestamp" value="1500000000000"/></RecentProjectMetaInfo></value></entry></map></option></component></application>'
-        );
-        fs.writeFileSync(path.join(riderBroken, "recentSolutions.xml"), "<application><broken>");
+        fs.writeFileSync(path.join(riderOlder, "recentSolutions.xml"), readFixture("rider-recent-solutions-older.xml"));
+        fs.writeFileSync(path.join(riderBroken, "recentSolutions.xml"), readFixture("rider-broken.xml"));
         // A mixed configuration: one valid version folder and one truncated version folder, for the per-file skipping check.
         const riderMixedValid = path.join(fixture, "RiderMixed", "Rider2025.2", "options");
         const riderMixedBroken = path.join(fixture, "RiderMixed", "Rider2024.1", "options");
@@ -170,15 +166,15 @@ function runQml() {
             path.join(riderMixedValid, "recentSolutions.xml"),
             fs.readFileSync(path.join(riderConfig, "recentSolutions.xml"))
         );
-        fs.writeFileSync(path.join(riderMixedBroken, "recentSolutions.xml"), "<application><broken>");
+        fs.writeFileSync(path.join(riderMixedBroken, "recentSolutions.xml"), readFixture("rider-broken.xml"));
         fs.writeFileSync(path.join(fixture, "Rider Install", "product-info.json"), '{"productCode":"RD"}');
-        fs.writeFileSync(riderBinary, '#!/bin/sh\nprintf called > "$DEV_LAUNCHER_RIDER_PROBE_FILE"\n', { mode: 0o755 });
+        copyScript("rider-binary.sh", riderBinary);
         const zedDatabase = path.join(fixture, "Zed", "db", "0-stable", "db.sqlite");
         fs.mkdirSync(path.dirname(zedDatabase), { recursive: true });
         run("python3", [
-            "-c",
-            "import sqlite3,sys; d=sqlite3.connect(sys.argv[1]); d.executescript(\"CREATE TABLE workspaces(workspace_id INTEGER, paths TEXT, timestamp TEXT, remote_connection_id INTEGER); CREATE TABLE editors(workspace_id INTEGER, path BLOB); CREATE TABLE recent_navigation_history(workspace_id INTEGER, path BLOB); CREATE TABLE remote_connections(id INTEGER, kind TEXT, host TEXT, port INTEGER, user TEXT); INSERT INTO remote_connections VALUES(9, \'ssh\', \'example.test\', 2222, \'dev\'); INSERT INTO workspaces VALUES(2, \'/home/dev/remote-project\', \'2026-11-17 09:00:00\', 9); INSERT INTO editors VALUES(2, CAST(\'/home/dev/remote-project/file.js\' AS BLOB)); INSERT INTO workspaces VALUES(1, '/tmp/zed-project', '2026-11-17 10:00:00', NULL); INSERT INTO editors VALUES(1, CAST('/tmp/zed-project/日本語.js' AS BLOB));\"); d.commit()",
-            zedDatabase
+            path.join(fixtureRoot, "write-zed-database.py"),
+            zedDatabase,
+            path.join(fixtureRoot, "zed-history.sql")
         ]);
         const unicodeRoot = path.join(fixture, "Unicode 日本語 العربية 😀 '\"$`\\\n\t ");
         fs.mkdirSync(unicodeRoot);
@@ -195,38 +191,35 @@ function runQml() {
         fs.writeFileSync(
             path.join(neovimState, "shada", "main.shada"),
             encodeShada([
-                { type: 1, timestamp: 1700000000, data: { generator: "nvim", version: "NVIM v0.12.6" } },
-                { type: 10, timestamp: 1700000100, data: { f: path.join(neovimProject, "main.lua") } },
-                { type: 10, timestamp: 1700000200, data: { f: neovimProject } },
-                { type: 10, timestamp: 1700000300, data: { f: path.join(neovimProject, "missing.md") } },
-                { type: 10, timestamp: 1700000400, data: { f: "scp://dev@example.test/home/dev/remote.md" } }
+                { type: 1, timestamp: NEOVIM_HEADER_TIMESTAMP, data: { generator: "nvim", version: "NVIM v0.12.6" } },
+                {
+                    type: NEOVIM_FILE_MARK_ENTRY_TYPE,
+                    timestamp: NEOVIM_MAIN_FILE_MARK_TIMESTAMP,
+                    data: { f: path.join(neovimProject, "main.lua") }
+                },
+                {
+                    type: NEOVIM_FILE_MARK_ENTRY_TYPE,
+                    timestamp: NEOVIM_FOLDER_MARK_TIMESTAMP,
+                    data: { f: neovimProject }
+                },
+                {
+                    type: NEOVIM_FILE_MARK_ENTRY_TYPE,
+                    timestamp: NEOVIM_MISSING_MARK_TIMESTAMP,
+                    data: { f: path.join(neovimProject, "missing.md") }
+                },
+                {
+                    type: NEOVIM_FILE_MARK_ENTRY_TYPE,
+                    timestamp: NEOVIM_REMOTE_MARK_TIMESTAMP,
+                    data: { f: "scp://dev@example.test/home/dev/remote.md" }
+                }
             ])
         );
         // A stand-in terminal records the arguments that NeoVim's launch hands it, so the real detached launch is checked without a window.
         const neovimLaunchFile = path.join(fixture, "neovim-launch.txt");
-        fs.writeFileSync(
-            path.join(bin, "gnome-terminal"),
-            '#!/bin/sh\nprintf "%s\\n" "$@" > "$DEV_LAUNCHER_NEOVIM_LAUNCH_FILE"\n',
-            { mode: 0o755 }
-        );
+        copyScript("terminal.sh", path.join(bin, "gnome-terminal"));
         // A stand-in systemd-run records each scoped launch line, then drops its own options and runs the IDE command, so the real detached launch is checked without a window.
         const scopeLaunchFile = path.join(fixture, "scope-launch.txt");
-        fs.writeFileSync(
-            path.join(bin, "systemd-run"),
-            [
-                "#!/bin/sh",
-                'printf "%s\\n" "$*" >> "$DEV_LAUNCHER_SCOPE_LAUNCH_FILE"',
-                'while [ "$#" -gt 0 ]; do',
-                '  case "$1" in',
-                "    --user|--scope|--collect|--quiet|--unit=*) shift ;;",
-                "    *) break ;;",
-                "  esac",
-                "done",
-                'exec "$@"',
-                ""
-            ].join("\n"),
-            { mode: 0o755 }
-        );
+        copyScript("systemd-run.sh", path.join(bin, "systemd-run"));
         const environment = {
             ...process.env,
             // A systemd user service sets INVOCATION_ID, so the launches must be placed in scopes.
@@ -253,18 +246,25 @@ function runQml() {
         };
         for (const name of ["DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORMTHEME", "QT_QPA_PLATFORMTHEME_QT6"])
             delete environment[name];
-        runShell("tests/Helpers/Harness/shell.qml", environment, 12000, "T:PASS QML entry points", "QML integration");
-        runShell(
-            "tests/Helpers/Harness/regression.qml",
+        runShell({
+            shellFile: "tests/Helpers/Harness/shell.qml",
             environment,
-            12000,
-            "T:PASS regression fixes",
-            "QML regression checks"
-        );
+            timeout: QML_HARNESS_TIMEOUT_MILLISECONDS,
+            passMarker: "T:PASS QML entry points",
+            label: "QML integration"
+        });
+        runShell({
+            shellFile: "tests/Helpers/Harness/regression.qml",
+            environment,
+            timeout: QML_HARNESS_TIMEOUT_MILLISECONDS,
+            passMarker: "T:PASS regression fixes",
+            label: "QML regression checks"
+        });
         if (fs.existsSync(path.join(fixture, "absent", "db", "0-stable", "db.sqlite")))
             throw new Error("Zed reader created a missing database");
         // The detached launch may finish after the harness exits, so the stand-in terminal's file is awaited for a short time.
-        for (let attempt = 0; attempt < 50 && !fs.existsSync(neovimLaunchFile); attempt++) spawnSync("sleep", ["0.1"]);
+        for (let attempt = 0; attempt < NEOVIM_LAUNCH_WAIT_ATTEMPTS && !fs.existsSync(neovimLaunchFile); attempt++)
+            spawnSync("sleep", ["0.1"]);
         const neovimArguments = fs.existsSync(neovimLaunchFile)
             ? fs.readFileSync(neovimLaunchFile, "utf8").trimEnd().split("\n")
             : [];
@@ -334,7 +334,12 @@ function runLive() {
         const result = spawnSync(
             "quickshell",
             ["-p", "tests/Integration/Live/Providers/VSCode/QML/HistoryDatabase.test.qml"],
-            { cwd: path.resolve(__dirname, ".."), env: environment, encoding: "utf8", timeout: 8000 }
+            {
+                cwd: path.resolve(__dirname, ".."),
+                env: environment,
+                encoding: "utf8",
+                timeout: LIVE_HARNESS_TIMEOUT_MILLISECONDS
+            }
         );
         const output = (result.stdout || "") + (result.stderr || "");
         for (const line of output.split("\n")) if (line.includes("T:")) console.log(line);
@@ -347,13 +352,13 @@ function runLive() {
             for (const suffix of ["", "-wal", "-shm"])
                 if (fs.existsSync(zedSource + suffix)) fs.copyFileSync(zedSource + suffix, zedCopy + suffix);
             environment.DEV_LAUNCHER_LIVE_ZED_HISTORY = zedCopy;
-            runShell(
-                "tests/Integration/Live/Providers/Zed/QML/ZedRecents.test.qml",
+            runShell({
+                shellFile: "tests/Integration/Live/Providers/Zed/QML/ZedRecents.test.qml",
                 environment,
-                8000,
-                "T:PASS live Zed history",
-                "Live Zed history"
-            );
+                timeout: LIVE_HARNESS_TIMEOUT_MILLISECONDS,
+                passMarker: "T:PASS live Zed history",
+                label: "Live Zed history"
+            });
         }
         run("node", ["tests/Integration/Live/Providers/Rider/JS/RiderHistory.test.js"]);
     } finally {

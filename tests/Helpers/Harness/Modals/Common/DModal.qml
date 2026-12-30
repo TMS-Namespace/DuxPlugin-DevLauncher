@@ -1,4 +1,5 @@
 // DModal.qml - Keep Dux modal visibility and content behavior testable offscreen.
+// Rules: Stands in for Dux's DModal and must keep its visibility methods, size properties and content loader contract.
 import QtQuick
 
 Item {
@@ -15,10 +16,12 @@ Item {
 
     signal backgroundClicked()
 
+    // Mark the dialog as visible.
     function open() {
         shouldBeVisible = true;
     }
 
+    // Mark the dialog as hidden.
     function close() {
         shouldBeVisible = false;
     }

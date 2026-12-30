@@ -1,4 +1,5 @@
 // DDialog.qml - Preserve the Dux dialog's content and action slots in tests.
+// Rules: Stands in for Dux's DDialog widget and must keep its default content slot, actions slot and rejected signal.
 import QtQuick
 
 Item {

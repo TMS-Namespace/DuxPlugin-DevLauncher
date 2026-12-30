@@ -1,14 +1,16 @@
 // NeoVimProperties.js - Validate and declare one NeoVim installation: its terminal command and its state folder.
-.pragma library
-.import "../../../Plugin/JS/Contracts/ProviderProperties.js" as Base
-.import "../../../Plugin/JS/Contracts/InstallationType.js" as InstallationType
-.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-.import "../../../Plugin/JS/Helpers/ArgumentRules.js" as ArgumentRules
-.import "NeoVimConstants.js" as Constants
-.import "NeoVimDescriptor.js" as Descriptor
 // Rules: Checks one NeoVim installation and throws PluginError for an unsupported type or an invalid folder; no I/O, QML types or logging.
+.pragma library
+.import "../../../Plugin/JS/Contracts/Providers/ProviderProperties.js" as Base
+.import "../../../Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
+.import "../../../Plugin/JS/Contracts/Values/ErrorCode.js" as ErrorCode
+.import "../../../Plugin/JS/Helpers/Launch/ArgumentRules.js" as ArgumentRules
+.import "./NeoVimConstants.js" as Constants
+.import "./NeoVimDescriptor.js" as Descriptor
 
 // One NeoVim installation as checked plain data: its terminal command (the executable) and its state folder.
+
 var NeoVimProperties = class NeoVimProperties extends Base.ProviderProperties {
     // Convert saved provider settings into checked plain data; the installation type is always present (see the storage layer).
     constructor(configuration) {
@@ -16,7 +18,7 @@ var NeoVimProperties = class NeoVimProperties extends Base.ProviderProperties {
         const installationType = values.installationType;
         if (!Descriptor.create().installations.some((choice) => choice.type === installationType))
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "This installation type is not supported by this provider.",
                 String(installationType),
                 "installationType"
@@ -24,7 +26,7 @@ var NeoVimProperties = class NeoVimProperties extends Base.ProviderProperties {
         const stateDirectory = values.config || "";
         if (!/^(\/|~\/)[^\u0000]*$/.test(stateDirectory))
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Choose a valid NeoVim state folder.",
                 stateDirectory,
                 "config"

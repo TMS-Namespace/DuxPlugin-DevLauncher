@@ -1,4 +1,5 @@
 // Style.qml - Provide header metrics used by Dux settings section icons.
+// Rules: Stands in for Dux's DCommon Style singleton and must keep the names and types of the metrics the settings sections read.
 pragma Singleton
 import QtQuick
 

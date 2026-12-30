@@ -1,14 +1,16 @@
 // VSCodeProperties.js - Declare one VS Code compatible IDE installation.
+// Rules: Checks saved VS Code settings and throws PluginError for an unsupported type or invalid folder; no I/O, QML types or logging.
 .pragma library
-.import "../../../Plugin/JS/Contracts/ProviderProperties.js" as Base
-.import "../../../Plugin/JS/Contracts/InstallationType.js" as InstallationType
-.import "../../../Plugin/JS/Helpers/ArgumentRules.js" as ArgumentRules
+.import "../../../Plugin/JS/Contracts/Providers/ProviderProperties.js" as Base
+.import "../../../Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+.import "../../../Plugin/JS/Helpers/Launch/ArgumentRules.js" as ArgumentRules
 .import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-.import "VSCodeConstants.js" as Constants
-.import "VSCodeDescriptor.js" as Descriptor
-// Rules: Checks saved VS Code settings and throws PluginError for invalid folders; no I/O, QML types or logging.
+.import "../../../Plugin/JS/Contracts/Values/ErrorCode.js" as ErrorCode
+.import "./VSCodeConstants.js" as Constants
+.import "./VSCodeDescriptor.js" as Descriptor
 
 // One VS Code compatible IDE installation as checked plain data.
+
 var VSCodeProperties = class VSCodeProperties extends Base.ProviderProperties {
     // Convert saved provider settings into checked plain data.
     constructor(configuration) {
@@ -21,7 +23,7 @@ var VSCodeProperties = class VSCodeProperties extends Base.ProviderProperties {
             })
         )
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "This installation type is not supported by this provider.",
                 String(installationType),
                 "installationType"
@@ -31,14 +33,14 @@ var VSCodeProperties = class VSCodeProperties extends Base.ProviderProperties {
         const localDirectory = /^(\/|~\/|\$XDG_CONFIG_HOME\/)[^\u0000]*$/;
         if (!localDirectory.test(configDirectory))
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Choose a valid VS Code data folder.",
                 configDirectory,
                 "config"
             );
         if (sharedStorageDirectory && !localDirectory.test(sharedStorageDirectory))
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Choose a valid shared history folder.",
                 sharedStorageDirectory,
                 "shared"

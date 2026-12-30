@@ -1,0 +1,3 @@
+module DevLauncher.Services.ScanServices
+ScanOrchestrator 1.0 ScanOrchestrator.qml
+singleton ScanState 1.0 ScanState.qml

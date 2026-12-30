@@ -1,4 +1,5 @@
 // DSlider.qml - Match Dux repository slider values and choice signal in tests.
+// Rules: Stands in for Dux's DSlider widget and must keep its range and value properties and its sliderValueChanged(int) signal.
 import QtQuick
 
 Item {

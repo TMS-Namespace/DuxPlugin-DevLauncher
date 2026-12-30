@@ -1,4 +1,5 @@
 // DButton.qml - Match the Dux button properties used by settings tests.
+// Rules: Stands in for Dux's DButton widget and must keep its property names, types, default values and clicked signal.
 import QtQuick
 
 Item {

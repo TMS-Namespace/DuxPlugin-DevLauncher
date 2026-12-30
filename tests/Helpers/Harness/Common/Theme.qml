@@ -1,4 +1,5 @@
 // Theme.qml - Supply the host theme properties used by this settings page.
+// Rules: Stands in for Dux's qs.Common Theme singleton and must keep the names and types of the properties the settings page reads.
 pragma Singleton
 
 import QtQuick
@@ -11,12 +12,12 @@ QtObject {
     property color surfaceVariantText: "gray"
     property color surfaceContainerHigh: "#303030"
     property color surfaceContainerHighest: "#404040"
-    property int fontSizeLarge: 18
-    property int fontSizeMedium: 14
-    property int fontSizeSmall: 12
-    property int spacingS: 8
-    property int spacingM: 12
-    property int spacingXS: 4
-    property int cornerRadiusS: 8
+    property real fontSizeLarge: 18
+    property real fontSizeMedium: 14
+    property real fontSizeSmall: 12
+    property real spacingS: 8
+    property real spacingM: 12
+    property real spacingXS: 4
+    property real cornerRadiusS: 8
     property color error: "red"
 }

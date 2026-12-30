@@ -7,7 +7,7 @@
     "type": "composite",
     "capabilities": ["daemon", "launcher"],
     "components": {
-        "daemon": "./src/Plugin/QML/Services/ScanOrchestrator.qml",
+        "daemon": "./src/Plugin/QML/Services/ScanServices/ScanOrchestrator.qml",
         "launcher": "./src/Plugin/QML/Launcher.qml"
     },
     "settings": "./src/Plugin/QML/Settings.qml",

@@ -1,16 +1,28 @@
 // RiderApi.js - Build Rider commands and normalize versioned recent-solution history.
-.pragma library
-.import "../../../Plugin/JS/Contracts/ProviderApi.js" as Base
-.import "../../../Plugin/JS/Contracts/InstallationType.js" as InstallationType
-.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-.import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
-.import "RiderConstants.js" as Constants
-.import "RiderHistory.js" as RiderHistory
 // Rules: Pure history parsing and command building: throws PluginError for bad input and never runs a process; no QML types or logging.
+.pragma library
+.import "../../../Plugin/JS/Contracts/Providers/ProviderApi.js" as Base
+.import "../../../Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
+.import "../../../Plugin/JS/Contracts/Values/ErrorCode.js" as ErrorCode
+.import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
+.import "./RiderConstants.js" as Constants
+.import "./RiderHistory.js" as RiderHistory
+.import "../../../Plugin/JS/Contracts/Values/ValidationTargetKind.js" as ValidationTargetKind
+
+// The settings fields that validation errors point at: the launcher executable and the configuration folder.
+
+var EXECUTABLE_FIELD = "executable";
+var CONFIG_FIELD = "config";
+
+// Build a provider-specific validation error without exposing raw details in the UI, so the caller can throw it.
+function validationError(message, details, field) {
+    return new PluginError.PluginError(ErrorCode.ProviderConfig, message, details, field);
+}
 
 // Raise a provider-specific validation error without exposing raw details in the UI.
 function fail(message, details, field) {
-    throw new PluginError.PluginError(PluginError.Code.PROVIDER_CONFIG, message, details, field);
+    throw validationError(message, details, field);
 }
 
 // The folder above a path, computed as text so no shell or filesystem lookup is needed; the root stays the root.
@@ -29,7 +41,7 @@ var RiderApi = class RiderApi extends Base.ProviderApi {
         return RiderHistory.records(snapshot.text, snapshot.home, properties);
     }
     // Build the native or Snap command with separate path and switch arguments.
-    launchArgs(path, properties, home) {
+    launchArgs(path, properties, home, kind) {
         if (!path || !path.startsWith("/")) fail("Choose a local file or folder.", path, "");
         return [PathRules.expand(properties.executable, home, "")].concat(
             properties.installationType === InstallationType.Snap ? ["run", Constants.SNAP_NAME] : [],
@@ -55,10 +67,10 @@ var RiderApi = class RiderApi extends Base.ProviderApi {
     validationPaths(properties, home, configHome) {
         return [
             {
-                field: "config",
+                field: CONFIG_FIELD,
                 label: "Rider configuration folder",
                 path: PathRules.expand(properties.settings.configDirectory, home, configHome),
-                kind: "directory",
+                kind: ValidationTargetKind.Directory,
                 optional: false,
                 unique: true
             }
@@ -74,30 +86,34 @@ var RiderApi = class RiderApi extends Base.ProviderApi {
                         return line.trim().split(/\s+/)[0] === Constants.SNAP_NAME;
                     })
             )
-                fail("Choose an installed Rider Snap.", String(output), "executable");
+                fail("Choose an installed Rider Snap.", String(output), EXECUTABLE_FIELD);
             return true;
         }
         const name = String(properties.executable).split("/").pop();
         if (name !== "rider" && name !== "rider.sh")
-            fail("Choose Rider's launcher in its installation bin folder.", name, "executable");
+            fail("Choose Rider's launcher in its installation bin folder.", name, EXECUTABLE_FIELD);
         // The metadata file is read whole, so an oversized one is refused before it is parsed.
         if (String(output).length > Constants.MAX_HISTORY_BYTES)
             fail(
                 "Choose Rider's launcher in its installation bin folder.",
                 "Product metadata is too large",
-                "executable"
+                EXECUTABLE_FIELD
             );
         let metadata;
         try {
             metadata = JSON.parse(output);
         } catch (error) {
-            fail("Choose Rider's launcher in its installation bin folder.", String(error), "executable");
+            throw validationError(
+                "Choose Rider's launcher in its installation bin folder.",
+                String(error),
+                EXECUTABLE_FIELD
+            );
         }
         if (!metadata || metadata.productCode !== "RD")
             fail(
                 "Choose Rider's launcher in its installation bin folder.",
                 "Unexpected product metadata",
-                "executable"
+                EXECUTABLE_FIELD
             );
         return true;
     }
@@ -114,7 +130,7 @@ var RiderApi = class RiderApi extends Base.ProviderApi {
             fail(
                 "No recent Rider projects were found. Check its configuration folder.",
                 properties.settings.configDirectory,
-                "config"
+                CONFIG_FIELD
             );
         return true;
     }

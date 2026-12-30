@@ -1,6 +1,6 @@
 // RiderRecents.qml - Discover versioned Rider history files with one find, then read each one as text.
 // Rules: The find runs alone under a timeout; each history file is read by a FileView, and one unusable file is reported without discarding the others.
-import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
+import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
 import "../JS/RiderConstants.js" as Constants
 import "../JS/RiderHistory.js" as RiderHistory
 import QtQml
@@ -12,6 +12,14 @@ import Quickshell.Io
 QtObject {
     id: root
 
+    // The most history files one find may return; a longer list is treated as unusable.
+    readonly property int maxHistoryFiles: 20
+    // The folder levels below the configuration root that the find descends into.
+    readonly property int configScanDepth: 3
+    // The step that finds the Rider history files with the find command, which is also the command name it runs.
+    readonly property string findStep: "find"
+    // The step that reads each found history file as text, after the find step.
+    readonly property string historyPhase: "history"
     property bool running: false
     property var api: null
     property var properties: null
@@ -47,8 +55,8 @@ QtObject {
         problems = [];
         running = true;
         const rootPath = PathRules.expand(api.sources(properties)[0].path, Quickshell.env("HOME"), Quickshell.env("XDG_CONFIG_HOME"));
-        phase = "find";
-        start(["timeout", Constants.READ_TIMEOUT, "find", rootPath, "-maxdepth", String(Constants.CONFIG_SCAN_DEPTH), "-type", "f", "-name", "recentSolutions.xml", "-print0"]);
+        phase = findStep;
+        start(["timeout", Constants.READ_TIMEOUT, findStep, rootPath, "-maxdepth", String(configScanDepth), "-type", "f", "-name", "recentSolutions.xml", "-print0"]);
         return true;
     }
 
@@ -71,7 +79,7 @@ QtObject {
 
     // Wait for the find's exit and both streams. The file list must be usable; each history file is then read on its own.
     function settle(readProcess) {
-        if (!running || phase !== "find" || readProcess !== worker || !readProcess.hasExited || !readProcess.hasStreamed || !readProcess.hasErrorStreamed)
+        if (!running || phase !== findStep || readProcess !== worker || !readProcess.hasExited || !readProcess.hasStreamed || !readProcess.hasErrorStreamed)
             return ;
 
         watchdog.stop();
@@ -80,7 +88,7 @@ QtObject {
             return ;
         }
         files = readProcess.outputText.split("\u0000").filter(Boolean);
-        if (!files.length || files.length > Constants.MAX_HISTORY_FILES) {
+        if (!files.length || files.length > maxHistoryFiles) {
             finish(false, "No usable Rider history files were found.");
             return ;
         }
@@ -95,7 +103,7 @@ QtObject {
         }
         const path = files[0];
         files = files.slice(1);
-        phase = "history";
+        phase = historyPhase;
         watchdog.restart();
         loadFile(path);
     }
@@ -111,7 +119,7 @@ QtObject {
 
     // The answer for one history file: a file that cannot be read, or is too large, is reported and skipped.
     function historyAnswered(succeeded, text) {
-        if (!running || phase !== "history")
+        if (!running || phase !== historyPhase)
             return ;
 
         watchdog.stop();
@@ -163,6 +171,7 @@ QtObject {
     historyFile: FileView {
         printErrors: false
         onLoaded: root.historyAnswered(true, text())
+        // Answer for a history file that could not be loaded, so it is reported and skipped.
         onLoadFailed: function(error) {
             root.historyAnswered(false, "");
         }
@@ -181,6 +190,7 @@ QtObject {
             property bool hasErrorStreamed: false
             property int exitStatus: -1
 
+            // Keep the exit code and try to settle, as the output streams may still be draining.
             onExited: function(exitCode) {
                 exitStatus = exitCode;
                 hasExited = true;
@@ -188,6 +198,7 @@ QtObject {
             }
 
             stdout: StdioCollector {
+                // Keep the full standard output and try to settle the read.
                 onStreamFinished: {
                     readProcess.outputText = text;
                     readProcess.hasStreamed = true;
@@ -196,6 +207,7 @@ QtObject {
             }
 
             stderr: StdioCollector {
+                // Keep the full error output and try to settle the read.
                 onStreamFinished: {
                     readProcess.errorText = text;
                     readProcess.hasErrorStreamed = true;

@@ -1,11 +1,13 @@
 // NeoVimProperties.test.js - Check the saved terminal command, the state folder, the declared fields, and the installation types.
 // Rules: Runs in plain node; an empty terminal command or an invalid folder must throw before any process could start.
+
 const assert = require("node:assert/strict");
 const source = require("../../../../Helpers/LoadSource.cjs");
+const installationTypes = source("Contracts/Values/InstallationType.js");
 const propertiesModule = source("Providers/NeoVim/JS/NeoVimProperties.js");
 const descriptorModule = source("Providers/NeoVim/JS/NeoVimDescriptor.js");
 const constants = source("Providers/NeoVim/JS/NeoVimConstants.js");
-const descriptors = source("Contracts/ProviderDescriptor.js");
+const descriptors = source("Contracts/Providers/ProviderDescriptor.js");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const commands = source("Providers/NeoVim/JS/NeoVimCommands.js");
 // Build the launch for a configuration, which is where an empty terminal command is refused.
@@ -49,7 +51,7 @@ assert.throws(
 );
 
 // Native, Flatpak, and Snap installations are all declared; an unknown type is refused.
-for (const installationType of ["native", "flatpak", "snap"])
+for (const installationType of [installationTypes.Native, installationTypes.Flatpak, installationTypes.Snap])
     assert.equal(
         propertiesModule.create(
             Object.assign({}, defaults, { executable: "ghostty -e", installationType: installationType })

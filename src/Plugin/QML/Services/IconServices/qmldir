@@ -1,0 +1,3 @@
+module DevLauncher.Services.IconServices
+singleton IconConstants 1.0 IconConstants.qml
+singleton ResultItemIcon 1.0 ResultItemIcon.qml

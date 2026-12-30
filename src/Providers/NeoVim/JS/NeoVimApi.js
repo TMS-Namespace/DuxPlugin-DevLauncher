@@ -1,18 +1,27 @@
 // NeoVimApi.js - Normalize NeoVim's ShaDa file marks and build the launch, validation, and check commands.
-.pragma library
-.import "../../../Plugin/JS/Contracts/ProviderApi.js" as Base
-.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-.import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
-.import "NeoVimConstants.js" as Constants
-.import "NeoVimShada.js" as Shada
-.import "NeoVimCommands.js" as Commands
 // Rules: Pure history parsing and command building: throws PluginError for bad input and never runs a process; no QML types or logging.
+.pragma library
+.import "../../../Plugin/JS/Contracts/Providers/ProviderApi.js" as Base
+.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
+.import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
+.import "./NeoVimConstants.js" as Constants
+.import "./NeoVimShada.js" as Shada
+.import "./NeoVimCommands.js" as Commands
+.import "../../../Plugin/JS/Contracts/Values/ResourceKind.js" as ResourceKind
+.import "../../../Plugin/JS/Contracts/Values/ValidationTargetKind.js" as ValidationTargetKind
+
+// NeoVim writes its ShaDa history to this file under the state folder.
+
+var SHADA_PATH = "/shada/main.shada";
+
+// The settings field that holds the state folder, which the validation paths report against.
+var CONFIG_FIELD = "config";
 
 // The NeoVim API: reads its ShaDa history and builds the terminal launch and the checks for the terminal and NeoVim.
 var NeoVimApi = class NeoVimApi extends Base.ProviderApi {
     // The ShaDa history file under the configured state folder is the only history source.
     sources(properties) {
-        return [{ path: properties.settings.stateDirectory + Constants.SHADA_PATH }];
+        return [{ path: properties.settings.stateDirectory + SHADA_PATH }];
     }
     // The local paths marked in the history text, newest first. The reader checks which of them are folders.
     markedPaths(snapshot) {
@@ -25,10 +34,10 @@ var NeoVimApi = class NeoVimApi extends Base.ProviderApi {
         const folders = {};
         for (const path of snapshot.directories || []) folders[path] = true;
         return Shada.records(snapshot.bytes).map(function (record) {
-            const openedAt = record.timestamp * 1000;
+            const openedAt = record.timestamp * Constants.MILLISECONDS_PER_SECOND;
             return {
                 path: record.path,
-                kind: folders[record.path] ? "folder" : "file",
+                kind: folders[record.path] ? ResourceKind.Folder : ResourceKind.File,
                 provider: properties.providerId,
                 providerName: properties.name,
                 openedAt: openedAt,
@@ -37,7 +46,7 @@ var NeoVimApi = class NeoVimApi extends Base.ProviderApi {
         });
     }
     // Build the launch: the terminal command, then the program and its launcher arguments, the extra arguments, and the path.
-    launchArgs(path, properties, home) {
+    launchArgs(path, properties, home, kind) {
         if (!PathRules.resourcePath(path)) Commands.fail("Choose a valid file or folder.", path, "");
         return Commands.terminalCommand(properties, home).concat(
             [Commands.program(properties)],
@@ -62,18 +71,18 @@ var NeoVimApi = class NeoVimApi extends Base.ProviderApi {
         const directory = PathRules.expand(properties.settings.stateDirectory, home, configHome);
         return [
             {
-                field: "config",
+                field: CONFIG_FIELD,
                 label: "NeoVim state folder",
                 path: directory,
-                kind: "directory",
+                kind: ValidationTargetKind.Directory,
                 optional: false,
                 unique: true
             },
             {
-                field: "config",
+                field: CONFIG_FIELD,
                 label: "NeoVim ShaDa history file",
-                path: directory + Constants.SHADA_PATH,
-                kind: "file",
+                path: directory + SHADA_PATH,
+                kind: ValidationTargetKind.File,
                 optional: true,
                 unique: false
             }
@@ -103,7 +112,7 @@ var NeoVimApi = class NeoVimApi extends Base.ProviderApi {
             Commands.fail(
                 "No recent local files or folders were found for NeoVim. Check its state folder.",
                 properties.settings.stateDirectory,
-                "config"
+                CONFIG_FIELD
             );
         return true;
     }

@@ -1,6 +1,6 @@
 // MountScanner.qml - Read the current process mount table before classifying scanned paths.
-import "../../JS/Helpers/Constants.js" as Constants
-import "../../JS/Helpers/PathRules.js" as PathRules
+// Rules: Reads the mount table as a file and starts no process; each read answers once, with an empty list if it fails or times out.
+import "../../JS/Helpers/Files/PathRules.js" as PathRules
 import QtQml
 import QtQuick
 import Quickshell.Io
@@ -12,6 +12,8 @@ QtObject {
     // The kernel's mount table, read as a file so no process starts.
     property FileView mountTable
     property Timer watchdog
+    // Bound the mount-table read performed as part of each requested scan.
+    readonly property int mountScanMilliseconds: 3000
 
     // Reading the table again for each scan keeps newly mounted shares visible.
     function read(completed) {
@@ -41,7 +43,7 @@ QtObject {
     // Stops a mount-table read that never answers, so the scan continues with ordinary local path checks.
 
     watchdog: Timer {
-        interval: Constants.mountScanMilliseconds
+        interval: root.mountScanMilliseconds
         repeat: false
         onTriggered: root.finish([])
     }

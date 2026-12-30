@@ -1,4 +1,5 @@
 // ToastService.qml - Fail the fixture when the plugin reports an unexpected error.
+// Rules: Stands in for Dux's ToastService singleton and must keep the showError parameters; it records every message so that checks can inspect what was shown.
 pragma Singleton
 
 import QtQuick

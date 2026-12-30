@@ -1,13 +1,14 @@
 // RiderProvider.js - The only JavaScript entry point the plugin uses for Rider.
+// Rules: Entry point only: each method hands the call to a Rider module; no logic, QML types or logging.
 .pragma library
-.import "../../../../Plugin/JS/Contracts/ProviderBase.js" as Base
+.import "../../../../Plugin/JS/Contracts/Providers/ProviderBase.js" as Base
 .import "../RiderApi.js" as RiderApi
 .import "../RiderConstants.js" as Constants
 .import "../RiderDescriptor.js" as RiderDescriptor
 .import "../RiderProperties.js" as RiderProperties
-// Rules: Entry point only: each method hands the call to a Rider module; no logic, QML types or logging.
 
 // Rider's entry point: each method hands the call to the matching Rider module.
+
 var RiderProvider = class RiderProvider extends Base.ProviderBase {
     // Return the Rider provider type identifier.
     typeId() {

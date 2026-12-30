@@ -1,14 +1,16 @@
 // LocalGitProperties.js - Declare one scanned folder as plain data; the folder is the only setting it needs.
-.pragma library
-.import "../../../Plugin/JS/Contracts/ProviderProperties.js" as Base
-.import "../../../Plugin/JS/Contracts/InstallationType.js" as InstallationType
-.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-.import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
-.import "LocalGitConstants.js" as Constants
-.import "LocalGitDescriptor.js" as Descriptor
 // Rules: Checks one scanned folder and throws PluginError for an unsupported type or a missing folder; no I/O, QML types or logging.
+.pragma library
+.import "../../../Plugin/JS/Contracts/Providers/ProviderProperties.js" as Base
+.import "../../../Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
+.import "../../../Plugin/JS/Contracts/Values/ErrorCode.js" as ErrorCode
+.import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
+.import "./LocalGitConstants.js" as Constants
+.import "./LocalGitDescriptor.js" as Descriptor
 
 // One scanned folder as plain data; the folder is the only setting it needs.
+
 var LocalGitProperties = class LocalGitProperties extends Base.ProviderProperties {
     // Convert one saved scan folder into checked plain data; the folder must be an absolute local path.
     constructor(configuration) {
@@ -21,7 +23,7 @@ var LocalGitProperties = class LocalGitProperties extends Base.ProviderPropertie
             })
         )
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "This installation type is not supported by this provider.",
                 String(installationType),
                 "installationType"
@@ -29,7 +31,7 @@ var LocalGitProperties = class LocalGitProperties extends Base.ProviderPropertie
         const folder = PathRules.localPath(values.folder || "");
         if (!folder)
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Choose a local folder to scan.",
                 String(values.folder || "")
             );

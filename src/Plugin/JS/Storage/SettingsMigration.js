@@ -1,11 +1,12 @@
 // SettingsMigration.js - Convert saved settings from older formats into the current format, before anything reads them.
-.pragma library
-.import "../Helpers/ProviderIdentity.js" as ProviderIdentity
 // Rules: Pure conversion of older saved formats; current-format entries pass through unchanged; no QML types or logging.
-// Only DataStorage calls these functions, so every older format is handled in this one module.
+.pragma library
+.import "../Helpers/Providers/ProviderIdentity.js" as ProviderIdentity
 
+// Only DataStorage calls these functions, so every older format is handled in this one module.
 // Folders saved in the earliest format are plain path strings. Each one becomes a folder entry with its own unique identifier.
 // Entries already in the current format are kept as they are.
+
 function folders(value, typeId) {
     if (!Array.isArray(value)) return value;
     const taken = value

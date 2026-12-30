@@ -1,9 +1,6 @@
 // Settings.qml - Compose grouped launcher, repository, and IDE settings.
 // Rules: Setting changes go to the settings controller, and the page only composes sections, file pickers, and its saved group layout through DataStorage.
 import "../JS/Helpers/Constants.js" as Constants
-import "./Helpers"
-import "./Services"
-import "./Views"
 import QtQuick
 import QtQuick.Layouts
 import qs.Common
@@ -16,6 +13,16 @@ import qs.Services as HostServices
 PluginSettings {
     id: root
 
+    // The saved setting key of the launcher prefix, which the trigger field saves and the saved-data change check compares.
+    readonly property string triggerSettingKey: "trigger"
+    // The field name of the IDE executable path, which the executable chooser sets.
+    readonly property string executableField: "executable"
+    // The field name of the IDE configuration folder, which its chooser sets.
+    readonly property string configField: "config"
+    // The field name of the shared folder, which its chooser sets.
+    readonly property string sharedField: "shared"
+    // The file browser mode that picks an existing file or folder to open.
+    readonly property string openBrowserMode: "open"
     readonly property alias controller: settingsController
     readonly property alias folderPicker: folderBrowser
     readonly property alias executablePicker: executableBrowser
@@ -93,7 +100,7 @@ PluginSettings {
 
     // Sends the trigger through its own rules and every other key straight to the controller.
     function saveValue(key, value) {
-        if (key === "trigger")
+        if (key === triggerSettingKey)
             return settingsController.setTrigger(value, root.activeLauncherTriggers(), HostServices.AppSearchService.getBuiltInLauncherTriggers());
 
         return settingsController.saveValue(key, value);
@@ -165,8 +172,9 @@ PluginSettings {
                         placeholder: "`"
                         fieldWidth: defaultIdeSelect.dropdownWidth
                         errorText: settingsController.triggerError
+                        // Save the typed launcher trigger.
                         onEditingFinished: function(value) {
-                            root.saveValue("trigger", value);
+                            root.saveValue(root.triggerSettingKey, value);
                         }
                     }
 
@@ -181,6 +189,7 @@ PluginSettings {
                         optionValues: options
                         currentValue: settingsController.resultsLimit.toString()
                         width: parent.width
+                        // Save the chosen result count.
                         onValueChanged: function(value) {
                             settingsController.setResultsLimit(value);
                         }
@@ -215,6 +224,7 @@ PluginSettings {
                             id: searchPathsControl
 
                             checked: settingsController.searchPaths
+                            // Save whether search also matches folder paths.
                             onToggled: function(checked) {
                                 settingsController.setSearchPaths(checked);
                             }
@@ -251,6 +261,7 @@ PluginSettings {
                             id: showBadgesControl
 
                             checked: settingsController.showBadges
+                            // Save whether result icons show badges.
                             onToggled: function(checked) {
                                 settingsController.setShowBadges(checked);
                             }
@@ -264,9 +275,11 @@ PluginSettings {
                         ageValue: settingsController.ageFilterValue
                         ageUnit: settingsController.ageFilterUnit
                         unitDropdownWidth: defaultIdeSelect.dropdownWidth
+                        // Save the new age amount.
                         onAmountEdited: function(value) {
                             settingsController.setAgeFilterValue(value);
                         }
+                        // Save the new age unit.
                         onUnitSelected: function(value) {
                             settingsController.setAgeFilterUnit(value);
                         }
@@ -287,6 +300,7 @@ PluginSettings {
                         emptyText: "No IDE configured"
                         enabled: settingsController.providers.length > 0
                         width: parent.width
+                        // Save the chosen default IDE.
                         onValueChanged: function(value) {
                             settingsController.setDefault(value);
                         }
@@ -353,6 +367,7 @@ PluginSettings {
                         maximum: Constants.maxRepositoryDepth
                         value: settingsController.repositoryDepth
                         wheelEnabled: false
+                        // Save the chosen scan depth.
                         onSliderValueChanged: function(value) {
                             settingsController.setRepositoryDepth(value);
                         }
@@ -419,6 +434,7 @@ PluginSettings {
         browserTitle: "Choose repository scan folder"
         mode: "openFolder"
         showHiddenFiles: true
+        // Add the chosen folder to the scan list.
         onAccepted: (paths) => {
             if (paths.length)
                 settingsController.addFolder(paths[0]);
@@ -429,12 +445,13 @@ PluginSettings {
     FileBrowserModal {
         id: executableBrowser
 
-        browserTitle: settingsController.fieldFor("executable").chooserTitle
-        mode: "open"
+        browserTitle: settingsController.fieldFor(root.executableField).chooserTitle
+        mode: root.openBrowserMode
         showHiddenFiles: true
+        // Put the chosen executable in the draft and check it.
         onAccepted: (paths) => {
             if (paths.length)
-                settingsController.commitField("executable", paths[0]);
+                settingsController.commitField(root.executableField, paths[0]);
 
         }
     }
@@ -443,9 +460,10 @@ PluginSettings {
         id: iconBrowser
 
         browserTitle: "Choose IDE icon"
-        mode: "open"
+        mode: root.openBrowserMode
         filters: ["*.svg", "*.png", "*.jpg", "*.jpeg", "*.webp"]
         showHiddenFiles: true
+        // Put the chosen icon file in the draft.
         onAccepted: (paths) => {
             if (paths.length)
                 settingsController.edit("iconPath", paths[0]);
@@ -456,12 +474,13 @@ PluginSettings {
     FileBrowserModal {
         id: dataFolderBrowser
 
-        browserTitle: settingsController.fieldFor("config").chooserTitle
+        browserTitle: settingsController.fieldFor(root.configField).chooserTitle
         mode: "openFolder"
         showHiddenFiles: true
+        // Put the chosen data folder in the draft and check it.
         onAccepted: (paths) => {
             if (paths.length)
-                settingsController.commitField("config", paths[0]);
+                settingsController.commitField(root.configField, paths[0]);
 
         }
     }
@@ -469,12 +488,13 @@ PluginSettings {
     FileBrowserModal {
         id: sharedFolderBrowser
 
-        browserTitle: settingsController.fieldFor("shared").chooserTitle
+        browserTitle: settingsController.fieldFor(root.sharedField).chooserTitle
         mode: "openFolder"
         showHiddenFiles: true
+        // Put the chosen shared folder in the draft and check it.
         onAccepted: (paths) => {
             if (paths.length)
-                settingsController.commitField("shared", paths[0]);
+                settingsController.commitField(root.sharedField, paths[0]);
 
         }
     }

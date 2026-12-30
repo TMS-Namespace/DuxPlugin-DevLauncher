@@ -1,7 +1,9 @@
 // RiderApi.test.js - Check native/Snap commands, metadata-file validation, and installation declarations.
 // Rules: Runs in plain node; the metadata path is computed as text and no process is started; the symlink check reads only a temporary folder it removes.
+
 const assert = require("node:assert/strict");
 const source = require("../../../../Helpers/LoadSource.cjs");
+const installationTypes = source("Contracts/Values/InstallationType.js");
 const api = source("Providers/Rider/JS/RiderApi.js").create();
 const propertiesModule = source("Providers/Rider/JS/RiderProperties.js");
 const descriptor = source("Providers/Rider/JS/RiderDescriptor.js").create();
@@ -13,7 +15,7 @@ const native = propertiesModule.create({
 });
 assert.deepEqual(
     Array.from(descriptor.installations, (option) => option.type),
-    ["native", "snap"]
+    [installationTypes.Native, installationTypes.Snap]
 );
 assert.deepEqual(Array.from(api.launchArgs("/tmp/project name", native, "/home/user")), [
     native.executable,
@@ -31,7 +33,7 @@ assert.throws(() => api.validateExecutable("not json", native));
 assert.throws(() => api.validateExecutable("x".repeat(Constants.MAX_HISTORY_BYTES + 1), native));
 const snap = propertiesModule.create({
     ...propertiesModule.defaultConfiguration(),
-    installationType: "snap",
+    installationType: installationTypes.Snap,
     executable: "/usr/bin/snap",
     extraArguments: ["--wait"]
 });
@@ -47,7 +49,7 @@ assert.equal(api.validationFile(snap, "/usr/bin/snap"), "");
 assert.equal(api.validateExecutable("Name Version\nrider 2025.2\n", snap), true);
 assert.throws(() => api.validateExecutable("Name Version\nother 1.0\n", snap));
 assert.throws(() =>
-    propertiesModule.create({ ...propertiesModule.defaultConfiguration(), installationType: "flatpak" })
+    propertiesModule.create({ ...propertiesModule.defaultConfiguration(), installationType: installationTypes.Flatpak })
 );
 
 // A launcher reached through a symlink (a user's bin folder) has no metadata beside it, so the real launcher path is needed.

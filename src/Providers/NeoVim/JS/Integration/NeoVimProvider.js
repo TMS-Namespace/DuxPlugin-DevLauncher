@@ -1,13 +1,14 @@
 // NeoVimProvider.js - The only JavaScript entry point the plugin uses for NeoVim.
+// Rules: Entry point only: each method hands the call to a NeoVim module; no logic, QML types or logging.
 .pragma library
-.import "../../../../Plugin/JS/Contracts/ProviderBase.js" as Base
+.import "../../../../Plugin/JS/Contracts/Providers/ProviderBase.js" as Base
 .import "../NeoVimApi.js" as NeoVimApi
 .import "../NeoVimConstants.js" as Constants
 .import "../NeoVimDescriptor.js" as NeoVimDescriptor
 .import "../NeoVimProperties.js" as NeoVimProperties
-// Rules: Entry point only: each method hands the call to a NeoVim module; no logic, QML types or logging.
 
 // NeoVim's entry point: each method hands the call to the matching NeoVim module.
+
 var NeoVimProvider = class NeoVimProvider extends Base.ProviderBase {
     // Return the NeoVim provider type identifier.
     typeId() {

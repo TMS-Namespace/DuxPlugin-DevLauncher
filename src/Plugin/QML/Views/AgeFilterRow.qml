@@ -1,5 +1,6 @@
 // AgeFilterRow.qml - Keep the modification age label, number, and unit on one Dux settings row.
-import "../../JS/Contracts/AgeUnit.js" as AgeUnit
+// Rules: UI only; it shows the values it is given and emits signals for changes, and never saves them.
+import "../../JS/Contracts/Values/AgeUnit.js" as AgeUnit
 import "../../JS/Helpers/Constants.js" as Constants
 import QtQuick
 import QtQuick.Layouts
@@ -59,9 +60,11 @@ RowLayout {
             text: root.ageValue.toString()
             decrementEnabled: root.ageValue > Constants.minAgeFilterValue
             incrementEnabled: root.ageValue < Constants.maxAgeFilterValue
+            // Ask for an age one lower.
             onDecrement: () => {
                 return root.amountEdited(root.ageValue - 1);
             }
+            // Ask for an age one higher.
             onIncrement: () => {
                 return root.amountEdited(root.ageValue + 1);
             }
@@ -77,6 +80,7 @@ RowLayout {
             })
             optionValues: AgeUnit.values
             currentValue: root.ageUnit
+            // Report the chosen age unit.
             onValueChanged: function(value) {
                 root.unitSelected(value);
             }

@@ -1,7 +1,8 @@
 // LauncherPlaceholder.test.qml - A scan that starts with no cached list shows one placeholder row until it publishes, then Dux is asked to redraw once.
 // Rules: Runs in the regression harness with the real launcher and scan state. The scan state and the cache are put back before the check returns.
-import "../../../../src/Plugin/JS/Helpers/ScanPlaceholderRules.js" as ScanPlaceholderRules
-import "../../../../src/Plugin/QML/Services" as Services
+import "../../../../src/Plugin/JS/Contracts/Values/ResourceKind.js" as ResourceKind
+import "../../../../src/Plugin/JS/Helpers/Launch/ScanPlaceholderRules.js" as ScanPlaceholderRules
+import "../../../../src/Plugin/QML" as Plugin
 import QtQuick
 
 QtObject {
@@ -18,14 +19,14 @@ QtObject {
             "pluginService": fixture.testPluginService
         });
         launcher.lastRequest = Date.now();
-        Services.ScanState.scannedAt = Date.now();
+        Plugin.ScanState.scannedAt = Date.now();
         return launcher;
     }
 
     // Run every placeholder case against one launcher; the caller restores the shared state afterwards.
     function runPlaceholderChecks(launcher) {
-        const cache = Services.RecentItemsCache;
-        const scanState = Services.ScanState;
+        const cache = Plugin.RecentItemsCache;
+        const scanState = Plugin.ScanState;
         const placeholderName = ScanPlaceholderRules.item().name;
         const itemPath = fixture.fixtureRoot + "/placeholder-item.js";
         // A scan that started with a cached list shows no placeholder, even when the list it shows is empty.
@@ -49,11 +50,17 @@ QtObject {
             return false;
 
         // An item that reaches the cache during the scan does not replace the placeholder; only the publish does.
-        cache.reconcileSource(fixture.thirdIdentifier, "Placeholder", [{
-            "path": itemPath,
-            "kind": "file",
-            "openedAt": Date.now()
-        }], true, Date.now());
+        cache.reconcileSource({
+            "sourceId": fixture.thirdIdentifier,
+            "sourceName": "Placeholder",
+            "items": [{
+                "path": itemPath,
+                "kind": ResourceKind.File,
+                "openedAt": Date.now()
+            }],
+            "succeeded": true,
+            "now": Date.now()
+        });
         cache.commit();
         const stillScanning = launcher.getItems("");
         if (!fixture.expect(stillScanning.length === 1 && stillScanning[0].name === placeholderName && launcher.placeholderShown === true, "a cached item during the scan replaced the placeholder row before the scan published"))
@@ -78,7 +85,7 @@ QtObject {
 
     // Run the placeholder checks, then put back the scan state and clear the cache so no later check sees this data.
     function checkFirstScanPlaceholder() {
-        const scanState = Services.ScanState;
+        const scanState = Plugin.ScanState;
         const savedReplacesEmptyList = scanState.scanReplacesEmptyList;
         const savedScannedAt = scanState.scannedAt;
         const savedProviderErrors = scanState.providerErrors;
@@ -90,12 +97,13 @@ QtObject {
         scanState.scanReplacesEmptyList = savedReplacesEmptyList;
         scanState.scannedAt = savedScannedAt;
         scanState.providerErrors = savedProviderErrors;
-        Services.RecentItemsCache.clear();
+        Plugin.RecentItemsCache.clear();
         return passed;
     }
 
     // Counts each redraw request that the launcher sends to Dux.
     redrawWatcher: Connections {
+        // Counts every redraw request the test plugin service receives, whichever plugin id it names.
         function onRequestLauncherUpdate(changedPluginId) {
             checks.redrawRequests += 1;
         }

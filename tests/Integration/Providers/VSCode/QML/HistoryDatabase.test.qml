@@ -1,4 +1,5 @@
 // HistoryDatabase.test.qml - Check that a history database whose path contains an apostrophe is still read.
+// Rules: Test: history databases under paths with apostrophes or Unicode must be read. It reads only the fixture databases made by the test runner.
 import "../../../../../src/Providers/VSCode/QML" as Providers
 import QtQuick
 import Quickshell

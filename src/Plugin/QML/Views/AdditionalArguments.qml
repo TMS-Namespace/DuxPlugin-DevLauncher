@@ -1,4 +1,5 @@
 // AdditionalArguments.qml - Group editable IDE command arguments in one themed section.
+// Rules: UI only; it shows the draft arguments and sends every change to the controller.
 pragma ComponentBehavior: Bound
 import QtQuick
 import qs.Common
@@ -48,6 +49,7 @@ Rectangle {
                 text: root.controller.draft.extraArguments[index] || ""
                 placeholder: "One switch or value"
                 actionIcon: "close"
+                // Send the typed argument to the controller.
                 onEdited: function(value) {
                     root.controller.editArgument(index, value);
                 }

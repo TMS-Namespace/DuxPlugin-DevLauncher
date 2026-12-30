@@ -1,22 +1,32 @@
 // SettingsController.qml - Own editable folder and IDE lists for one settings page.
 // Rules: An IDE is saved only after its draft passes the provider check, and a check that finished after an edit is ignored.
-import "../../JS/Helpers/AgeFilterRules.js" as AgeFilterRules
-import "../../JS/Helpers/ConfigurationRules.js" as ConfigurationRules
+import ".."
+import "../../JS/Contracts/Values/Comparison.js" as Comparison
 import "../../JS/Helpers/Constants.js" as Constants
-import "../../JS/Helpers/DraftRules.js" as DraftRules
-import "../../JS/Helpers/ProviderIdentity.js" as ProviderIdentity
-import "../../JS/Helpers/ProviderValidationRules.js" as ValidationRules
-import "../../JS/Helpers/ResultRules.js" as ResultRules
-import "../../JS/Helpers/ScanErrorRules.js" as ScanErrorRules
-import "../../JS/Helpers/TriggerRules.js" as TriggerRules
-import "../BackgroundWorkers"
-import "../Services"
+import "../../JS/Helpers/Launch/ResultRules.js" as ResultRules
+import "../../JS/Helpers/Providers/DraftRules.js" as DraftRules
+import "../../JS/Helpers/Providers/ProviderIdentity.js" as ProviderIdentity
+import "../../JS/Helpers/Providers/ProviderValidationRules.js" as ValidationRules
+import "../../JS/Helpers/Scan/ScanErrorRules.js" as ScanErrorRules
+import "../../JS/Helpers/Settings/AgeFilterRules.js" as AgeFilterRules
+import "../../JS/Helpers/Settings/ConfigurationRules.js" as ConfigurationRules
+import "../../JS/Helpers/Settings/TriggerRules.js" as TriggerRules
 import QtQuick
 
 // The controller for one settings page: it owns the folder and IDE lists, the draft being edited, and the validation state.
 Item {
     id: root
 
+    // The storage key that saves the scan folder list.
+    readonly property string foldersStorageKey: "folders"
+    // The storage key that saves the IDE installation list.
+    readonly property string providersStorageKey: "providers"
+    // The storage key that saves the launcher prefix.
+    readonly property string triggerStorageKey: "trigger"
+    // The field name of the provider type, used to focus the type control when a saved configuration is invalid.
+    readonly property string typeField: "type"
+    // How long typing must pause before the draft is validated, so one check runs per pause.
+    readonly property int providerValidationDebounceMilliseconds: 350
     property var pluginService: null
     // The saved scan folders, each with its own identifier.
     property var folders: []
@@ -101,7 +111,7 @@ Item {
                     return reused + " is already used by " + providers[index].name + ". Choose a different path.";
 
             } catch (caughtError) {
-                validationField = "type";
+                validationField = root.typeField;
                 Logger.error("settings", "Could not validate a saved IDE configuration: " + String(caughtError));
                 return "Check or remove the invalid settings for " + (providers[index].name || "the existing IDE") + " before adding another installation of this IDE.";
             }
@@ -180,10 +190,10 @@ Item {
             return ;
 
         DataStorage.configure(pluginService);
-        folders = ConfigurationRules.folderEntries(DataStorage.load("folders", Constants.folders));
-        providers = ConfigurationRules.providers(DataStorage.load("providers", ProvidersManager.defaultConfigurations()));
+        folders = ConfigurationRules.folderEntries(DataStorage.load(root.foldersStorageKey, Constants.folders));
+        providers = ConfigurationRules.providers(DataStorage.load(root.providersStorageKey, ProvidersManager.defaultConfigurations()));
         defaultProvider = ConfigurationRules.defaultProvider(DataStorage.load("defaultProvider", ProvidersManager.defaultProviderId()), providers);
-        trigger = DataStorage.load("trigger", Constants.trigger);
+        trigger = DataStorage.load(root.triggerStorageKey, Constants.trigger);
         resultsLimit = ResultRules.limit(DataStorage.load("resultsLimit", Constants.defaultResultsLimit));
         searchPaths = DataStorage.load("searchPaths", Constants.searchPaths) === true;
         showBadges = DataStorage.load("showBadges", Constants.showBadges) !== false;
@@ -222,7 +232,7 @@ Item {
             "folder": addition.path
         };
         const next = folders.concat([entry]);
-        if (!saveValue("folders", next))
+        if (!saveValue(root.foldersStorageKey, next))
             return false;
 
         folders = next;
@@ -235,7 +245,7 @@ Item {
         const next = folders.filter(function(folder, position) {
             return position !== index;
         });
-        if (!saveValue("folders", next))
+        if (!saveValue(root.foldersStorageKey, next))
             return false;
 
         folders = next;
@@ -302,10 +312,22 @@ Item {
     function edit(field, value) {
         if (field === "installationType")
             draft = DraftRules.switchInstallation(draft, ProvidersManager.descriptorFor(draft.type).installations, value);
-        else if (field === "type")
-            draft = DraftRules.switchProvider(draft, ProvidersManager.defaultsFor(draft.type), ProvidersManager.defaultsFor(value), providers, editIndex);
+        else if (field === root.typeField)
+            draft = DraftRules.switchProvider({
+            "draft": draft,
+            "previousDefaults": ProvidersManager.defaultsFor(draft.type),
+            "nextDefaults": ProvidersManager.defaultsFor(value),
+            "providers": providers,
+            "editIndex": editIndex
+        });
         else
-            draft = DraftRules.applyEdit(draft, ProvidersManager.defaultsFor(draft.type), ProvidersManager.descriptorFor(draft.type), field, value);
+            draft = DraftRules.applyEdit({
+            "draft": draft,
+            "defaults": ProvidersManager.defaultsFor(draft.type),
+            "descriptor": ProvidersManager.descriptorFor(draft.type),
+            "field": field,
+            "value": value
+        });
         queueValidation();
     }
 
@@ -321,7 +343,7 @@ Item {
             "description": "",
             "placeholder": "",
             "chooserTitle": "",
-            "comparison": "exact"
+            "comparison": Comparison.Exact
         };
     }
 
@@ -379,7 +401,7 @@ Item {
             next[editIndex] = normalized;
         else
             next.push(normalized);
-        if (saveValue("providers", next)) {
+        if (saveValue(root.providersStorageKey, next)) {
             cancelEdit();
             providers = next;
             return true;
@@ -427,7 +449,7 @@ Item {
         const next = providers.filter(function(provider, position) {
             return position !== index;
         });
-        if (!saveValue("providers", next))
+        if (!saveValue(root.providersStorageKey, next))
             return false;
 
         const editedRowRemoved = editorOpen && editIndex === index;
@@ -456,8 +478,8 @@ Item {
 
     // Save a launcher prefix after the field loses focus.
     function setTrigger(value, pluginOwners, builtInOwners) {
-        triggerError = TriggerRules.error(value, Constants.pluginId, pluginOwners, builtInOwners);
-        if (triggerError || !saveValue("trigger", value))
+        triggerError = TriggerRules.refusalReason(value, Constants.pluginId, pluginOwners, builtInOwners);
+        if (triggerError || !saveValue(root.triggerStorageKey, value))
             return false;
 
         trigger = value;
@@ -542,6 +564,7 @@ Item {
 
     // Refreshes the scan errors when the scan publishes them.
     Connections {
+        // Show the new scan errors in the settings rows.
         function onProviderErrorsChanged() {
             // A controller that was already destroyed may still receive the signal; it has nothing to refresh then.
             if (!root)
@@ -557,7 +580,7 @@ Item {
     Timer {
         id: validationTimer
 
-        interval: Constants.providerValidationDebounceMilliseconds
+        interval: root.providerValidationDebounceMilliseconds
         repeat: false
         onTriggered: root.validateDraft()
     }
@@ -566,6 +589,7 @@ Item {
     ProviderValidator {
         id: validator
 
+        // Apply the result of a finished draft check.
         onFinished: function(accepted, message, field) {
             root.acceptValidation(accepted, message, field);
         }

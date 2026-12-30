@@ -1,7 +1,9 @@
 // VSCodeRecents.test.qml - Check that a history read whose process never answers moves on to the next location, and that
 // the read ends with one failed answer once no location is left.
 // Rules: Runs in the offscreen shell with a history process that never answers; the read must move through each location and finish once.
-import "../../../../../src/Plugin/QML/Services" as Services
+import "../../../../../src/Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+import "../../../../../src/Plugin/JS/Contracts/Values/ResourceKind.js" as ResourceKind
+import "../../../../../src/Plugin/QML" as Plugin
 import "../../../../../src/Providers/VSCode/JS/VSCodeApi.js" as VSCodeApi
 import "../../../../../src/Providers/VSCode/JS/VSCodeProperties.js" as VSCodeProperties
 import "../../../../../src/Providers/VSCode/QML" as Providers
@@ -15,7 +17,7 @@ QtObject {
     // second ends the read with one message that is marked as a failure, so the caller keeps its earlier items.
     function checkStuckReadMovesOnThenEnds() {
         const properties = VSCodeProperties.create({
-            "installationType": "native",
+            "installationType": InstallationType.Native,
             "id": fixture.firstIdentifier,
             "name": "Stuck",
             "config": fixture.fixtureRoot + "/Code",
@@ -52,7 +54,7 @@ QtObject {
         const id = fixture.secondIdentifier;
         const path = fixture.fixtureRoot + "/cleared-history-item";
         const properties = VSCodeProperties.create({
-            "installationType": "native",
+            "installationType": InstallationType.Native,
             "id": id,
             "name": "Cleared",
             "config": fixture.fixtureRoot + "/Code",
@@ -60,11 +62,17 @@ QtObject {
             "shared": "",
             "extraArguments": []
         });
-        Services.RecentItemsCache.reconcileSource(id, "Cleared", [{
-            "path": path,
-            "kind": "file",
-            "openedAt": Date.now()
-        }], true, Date.now());
+        Plugin.RecentItemsCache.reconcileSource({
+            "sourceId": id,
+            "sourceName": "Cleared",
+            "items": [{
+                "path": path,
+                "kind": ResourceKind.File,
+                "openedAt": Date.now()
+            }],
+            "succeeded": true,
+            "now": Date.now()
+        });
         let answer = null;
         reader.read(VSCodeApi.create(), properties, function(records, message, details, succeeded) {
             answer = {
@@ -72,14 +80,20 @@ QtObject {
                 "message": message,
                 "succeeded": succeeded
             };
-            Services.RecentItemsCache.reconcileSource(id, "Cleared", records, succeeded, Date.now());
+            Plugin.RecentItemsCache.reconcileSource({
+                "sourceId": id,
+                "sourceName": "Cleared",
+                "items": records,
+                "succeeded": succeeded,
+                "now": Date.now()
+            });
         });
         // A readable empty location is not final: the other location is tried first, and when it fails too the empty answer stands.
         reader.finishHistory({
             "entries": []
         }, Date.now());
         reader.abandonRead();
-        return fixture.expect(answer && answer.count === 0 && answer.message === "" && answer.succeeded && !Services.RecentItemsCache.entryFor(path), "cleared history retained its cached items");
+        return fixture.expect(answer && answer.count === 0 && answer.message === "" && answer.succeeded && !Plugin.RecentItemsCache.entryFor(path), "cleared history retained its cached items");
     }
 
     reader: Providers.VSCodeRecents {

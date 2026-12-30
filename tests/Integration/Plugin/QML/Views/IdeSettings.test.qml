@@ -1,4 +1,5 @@
 // IdeSettings.test.qml - Exercise IDE validation, editor state, and removal confirmation.
+// Rules: Test: invalid IDE drafts cannot be saved, each error shows only at its own field, and removal needs confirmation. It runs once inside shell.qml, and its phases on the fixture must advance in order.
 import QtQuick
 import Quickshell
 import qs.Common as HostCommon
@@ -9,7 +10,22 @@ Item {
     required property var fixture
     readonly property var root: fixture
     property var typingArgumentRow: null
+    // The argument validation phase in which the test has fixed the switch value and saves the IDE.
+    readonly property int argumentSwitchFixedPhase: 3
+    // The validation phase in which the test checks that a missing history file is reported.
+    readonly property int historyFileValidationPhase: 3
+    // The validation phase in which the test checks that an IDE without history is reported.
+    readonly property int noHistoryValidationPhase: 4
+    // How many times the workspace check waits for the workspace icon to render before it gives up.
+    readonly property int workspaceAttemptLimit: 5
+    // The length of the "svg:" prefix that an icon value starts with, which the checks strip before decoding the image.
+    readonly property int svgPrefixLength: 4
+    // The delay in milliseconds before the workspace check reads the workspace badge.
+    readonly property int workspaceIntervalMilliseconds: 150
+    // The delay in milliseconds that lets validation and typing settle before each check reads the page.
+    readonly property int validationSettleIntervalMilliseconds: 550
 
+    // Start the delayed check of the workspace badge and the add-IDE editor.
     function startWorkspaceCheck() {
         workspaceCheck.start();
     }
@@ -56,7 +72,7 @@ Item {
                 Qt.quit();
                 return ;
             }
-            root.argumentValidationPhase = 3;
+            root.argumentValidationPhase = checks.argumentSwitchFixedPhase;
             controller.addArgument();
             controller.editArgument(1, "Work");
             root.settingsPage.ideSettingsView.editorItem.saveButton.clicked();
@@ -96,7 +112,7 @@ Item {
                 Qt.quit();
                 return ;
             }
-            root.validationPhase = 3;
+            root.validationPhase = checks.historyFileValidationPhase;
             controller.beginAdd();
             controller.edit("name", "UnreadableHistory");
             controller.edit("executable", Quickshell.env("DEV_LAUNCHER_CODE_INSIDERS_PATH"));
@@ -104,13 +120,13 @@ Item {
             controller.requestValidation();
             return ;
         }
-        if (root.validationPhase === 3) {
+        if (root.validationPhase === checks.historyFileValidationPhase) {
             if (controller.canSave || !controller.validationError.includes("IDE history file is missing") || !checks.hasFieldError("config")) {
                 console.warn("T:FAIL unreadable history file feedback " + controller.validationError);
                 Qt.quit();
                 return ;
             }
-            root.validationPhase = 4;
+            root.validationPhase = checks.noHistoryValidationPhase;
             controller.beginAdd();
             controller.edit("name", "NoHistory");
             controller.edit("executable", Quickshell.env("DEV_LAUNCHER_CODE_INSIDERS_PATH"));
@@ -141,6 +157,7 @@ Item {
     }
 
     Connections {
+        // Once the second IDE is added, check cancelled and confirmed removal, then try an incompatible IDE.
         function onProvidersChanged() {
             if (!root.settingsPage || root.settingsPage.controller.providers.length !== 2)
                 return ;
@@ -175,6 +192,7 @@ Item {
             controller.requestValidation();
         }
 
+        // Check the new validation error after the field bindings have updated.
         function onValidationErrorChanged() {
             Qt.callLater(checks.verifyValidationError);
         }
@@ -187,7 +205,7 @@ Item {
 
         property int attempts: 0
 
-        interval: 150
+        interval: checks.workspaceIntervalMilliseconds
         repeat: false
         onTriggered: {
             if (!root.firstIdeCheckFinished) {
@@ -195,11 +213,11 @@ Item {
                 return ;
             }
             const workspace = root.launcher.getItems("workspace.code-workspace")[0];
-            if (workspace && !workspace.icon.startsWith("svg:data:image/svg+xml,") && attempts++ < 5) {
+            if (workspace && !workspace.icon.startsWith("svg:data:image/svg+xml,") && attempts++ < checks.workspaceAttemptLimit) {
                 restart();
                 return ;
             }
-            const workspaceSvg = workspace ? decodeURIComponent(workspace.icon.slice(4)) : "";
+            const workspaceSvg = workspace ? decodeURIComponent(workspace.icon.slice(checks.svgPrefixLength)) : "";
             if (!workspace || !workspace.icon.startsWith("svg:data:image/svg+xml,") || !workspaceSvg.includes('fill="#666688"') || !workspaceSvg.includes('fill="#1188dd"')) {
                 console.warn("T:FAIL workspace executable badge");
                 Qt.quit();
@@ -234,7 +252,7 @@ Item {
     Timer {
         id: duplicateCheck
 
-        interval: 550
+        interval: checks.validationSettleIntervalMilliseconds
         repeat: false
         onTriggered: {
             const controller = root.settingsPage.controller;
@@ -262,7 +280,7 @@ Item {
     Timer {
         id: typingCheck
 
-        interval: 550
+        interval: checks.validationSettleIntervalMilliseconds
         repeat: false
         onTriggered: {
             const controller = root.settingsPage.controller;

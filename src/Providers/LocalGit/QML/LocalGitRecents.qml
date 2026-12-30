@@ -1,8 +1,7 @@
 // LocalGitRecents.qml - Run one bounded find on a scanned folder and hand its output to the provider API.
-// Each read starts a new find process, and a read in progress refuses a second start. An answer is accepted only from the
-// process of the current read, so a process that was stopped or replaced cannot change the next read.
+// Rules: Each read starts a new find process, and a second start is refused while one runs. Only the current process may answer, so a stopped or replaced one cannot change the next read.
 import "../../../Plugin/JS/Helpers/Constants.js" as PluginConstants
-import "../../../Plugin/JS/Helpers/ScanErrorRules.js" as ScanErrorRules
+import "../../../Plugin/JS/Helpers/Scan/ScanErrorRules.js" as ScanErrorRules
 import "../JS/FolderScanningHelper.js" as FolderScanningHelper
 import "../JS/LocalGitConstants.js" as Constants
 import QtQml
@@ -67,7 +66,7 @@ QtObject {
             "output": output
         }, properties);
         // A find cut short by its timeout gave an incomplete answer, which must not replace what the cache holds for this folder.
-        const timedOut = exitCode === 124 || exitCode === 137;
+        const timedOut = exitCode === PluginConstants.timeoutExitCode || exitCode === PluginConstants.killedExitCode;
         if (exitCode !== 0)
             finish(records, ScanErrorRules.forFolder(folder, exitCode, errorOutput), errorOutput, !timedOut);
         else if (records.length >= PluginConstants.maxRepositories)
@@ -102,6 +101,7 @@ QtObject {
             property var owner: null
 
             environment: PluginConstants.commandEnvironment
+            // Keep the exit code and try to settle, as the output streams may still be draining.
             onExited: function(exitCode) {
                 exitStatus = exitCode;
                 hasExited = true;
@@ -109,6 +109,7 @@ QtObject {
             }
 
             stdout: StdioCollector {
+                // Keep the full standard output and try to settle the read.
                 onStreamFinished: {
                     findProcess.outputText = text;
                     findProcess.hasStreamed = true;
@@ -117,6 +118,7 @@ QtObject {
             }
 
             stderr: StdioCollector {
+                // Keep the full error output and try to settle the read.
                 onStreamFinished: {
                     findProcess.errorText = text;
                     findProcess.hasErrorStreamed = true;
@@ -131,11 +133,12 @@ QtObject {
     watchdog: Timer {
         interval: Constants.READ_WATCHDOG_MILLISECONDS
         repeat: false
+        // End a read whose find never answered and report it as a timeout; the cached records are kept.
         onTriggered: {
             if (!root.running)
                 return ;
 
-            root.finish([], ScanErrorRules.forFolder(root.properties.settings.folder, 124, "watchdog"), "The find process did not answer.", false);
+            root.finish([], ScanErrorRules.forFolder(root.properties.settings.folder, PluginConstants.timeoutExitCode, "watchdog"), "The find process did not answer.", false);
         }
     }
 

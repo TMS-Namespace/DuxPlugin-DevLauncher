@@ -1,7 +1,7 @@
 // IdeSettings.qml - List configured IDEs and open the provider editor.
 // Rules: Rows show the saved IDEs and their last scan errors; every change goes through the controller.
+import ".."
 import "../../JS/Helpers/Constants.js" as Constants
-import "../Services"
 import QtQuick
 import QtQuick.Layouts
 import qs.Common

@@ -1,4 +1,5 @@
 // LabeledFieldRow.qml - Pair a visible left label with a right Dux text field.
+// Rules: UI only; a reusable row that emits signals and knows nothing about which setting it edits.
 import "../../JS/Helpers/Constants.js" as Constants
 import QtQuick
 import QtQuick.Layouts

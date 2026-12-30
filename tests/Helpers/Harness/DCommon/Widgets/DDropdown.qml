@@ -1,4 +1,5 @@
 // DDropdown.qml - Match the Dux dropdown properties and choice signal in tests.
+// Rules: Stands in for Dux's DDropdown widget and must keep its property names, types and valueChanged(string) signal; a dropdown without label text keeps its own width.
 import QtQuick
 
 Item {

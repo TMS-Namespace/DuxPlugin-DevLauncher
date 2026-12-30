@@ -1,0 +1,3 @@
+module DevLauncher.Services.CacheServices
+singleton FileMetadataService 1.0 FileMetadataService.qml
+singleton RecentItemsCache 1.0 RecentItemsCache.qml

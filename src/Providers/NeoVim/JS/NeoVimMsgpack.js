@@ -1,56 +1,52 @@
 // NeoVimMsgpack.js - Decode the MessagePack values that NeoVim writes into its ShaDa history file.
+// Rules: Pure byte decoding: the reader throws PluginError on truncated input, and this module refuses values nested too deeply or unsupported; no QML types, I/O, or logging.
 .pragma library
-.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-// Rules: Pure byte decoding: throws PluginError on truncated, nested too deeply, or unsupported input; no QML types, I/O, or logging.
+.import "./NeoVimConstants.js" as Constants
+.import "./NeoVimMsgpackReader.js" as ByteReader
+
+// The deepest nesting of maps and arrays that is read before the data is refused.
 
 var MAX_DEPTH = 32;
-
-// Stop with one parse error for damaged ShaDa data, so the previous history is kept.
-function damaged(detail) {
-    throw new PluginError.PluginError(PluginError.Code.PARSE, "The NeoVim history file is damaged.", detail);
-}
-
-// A cursor over a plain array of byte values; every read checks the bounds before it moves forward.
-var Reader = class Reader {
-    // Start reading at the first byte of the array.
-    constructor(bytes) {
-        this.bytes = bytes;
-        this.position = 0;
-    }
-    // Report whether every byte has been read.
-    atEnd() {
-        return this.position >= this.bytes.length;
-    }
-    // Take the next count bytes as a new array, refusing to read past the end.
-    take(count) {
-        if (count < 0 || this.position + count > this.bytes.length) damaged("Truncated value");
-        const slice = this.bytes.slice(this.position, this.position + count);
-        this.position += count;
-        return slice;
-    }
-    // Read a big-endian unsigned integer that is the given number of bytes wide.
-    unsigned(width) {
-        let value = 0;
-        for (const item of this.take(width)) value = value * 256 + item;
-        return value;
-    }
-    // Read a big-endian two's complement integer that is the given number of bytes wide.
-    signed(width) {
-        const value = this.unsigned(width);
-        return value >= Math.pow(2, width * 8 - 1) ? value - Math.pow(2, width * 8) : value;
-    }
+// Byte widths of the four-byte and eight-byte formats.
+var FOUR_BYTES = 4;
+var EIGHT_BYTES = 8;
+// Marker ranges. A fixed-size map, array or string keeps its entry count or length in the low bits of its marker.
+var FIXMAP_MIN = 0x80;
+var FIXMAP_MAX = 0x8f;
+var FIXARRAY_MIN = 0x90;
+var FIXARRAY_MAX = 0x9f;
+var FIXSTR_MIN = 0xa0;
+var FIXSTR_MAX = 0xbf;
+var POSITIVE_FIXINT_MAX = 0x7f;
+var NEGATIVE_FIXINT_MIN = 0xe0;
+var FIXED_COUNT_MASK = 0x0f;
+var FIXSTR_LENGTH_MASK = 0x1f;
+// Marker bytes of the typed formats.
+var MARKER = {
+    NIL: 0xc0,
+    FALSE: 0xc2,
+    TRUE: 0xc3,
+    BIN8: 0xc4,
+    BIN16: 0xc5,
+    BIN32: 0xc6,
+    FLOAT32: 0xca,
+    FLOAT64: 0xcb,
+    UINT8: 0xcc,
+    UINT16: 0xcd,
+    UINT32: 0xce,
+    UINT64: 0xcf,
+    INT8: 0xd0,
+    INT16: 0xd1,
+    INT32: 0xd2,
+    INT64: 0xd3,
+    STR8: 0xd9,
+    STR16: 0xda,
+    STR32: 0xdb,
+    ARRAY16: 0xdc,
+    ARRAY32: 0xdd,
+    MAP16: 0xde,
+    MAP32: 0xdf
 };
-
-// Turn UTF-8 bytes into text; invalid UTF-8 is refused instead of being shown as replacement characters.
-function text(bytes) {
-    let encoded = "";
-    for (const item of bytes) encoded += "%" + (item < 16 ? "0" : "") + item.toString(16);
-    try {
-        return decodeURIComponent(encoded);
-    } catch (caughtError) {
-        return damaged("Invalid UTF-8 text");
-    }
-}
 
 // Read a MessagePack map of the given entry count, converting every key to text.
 function map(reader, count, depth) {
@@ -71,71 +67,71 @@ function array(reader, count, depth) {
 
 // Read the next MessagePack value from the reader. Floats are skipped as null, because ShaDa paths and times never use them.
 function readValue(reader, depth) {
-    if (depth > MAX_DEPTH) damaged("Value nested too deeply");
+    if (depth > MAX_DEPTH) throw ByteReader.damagedError("Value nested too deeply");
     const marker = reader.take(1)[0];
-    if (marker <= 0x7f) return marker;
-    if (marker >= 0xe0) return marker - 256;
-    if (marker >= 0x80 && marker <= 0x8f) return map(reader, marker & 0x0f, depth);
-    if (marker >= 0x90 && marker <= 0x9f) return array(reader, marker & 0x0f, depth);
-    if (marker >= 0xa0 && marker <= 0xbf) return text(reader.take(marker & 0x1f));
+    if (marker <= POSITIVE_FIXINT_MAX) return marker;
+    if (marker >= NEGATIVE_FIXINT_MIN) return marker - Constants.BYTE_RANGE;
+    if (marker >= FIXMAP_MIN && marker <= FIXMAP_MAX) return map(reader, marker & FIXED_COUNT_MASK, depth);
+    if (marker >= FIXARRAY_MIN && marker <= FIXARRAY_MAX) return array(reader, marker & FIXED_COUNT_MASK, depth);
+    if (marker >= FIXSTR_MIN && marker <= FIXSTR_MAX) return ByteReader.text(reader.take(marker & FIXSTR_LENGTH_MASK));
     switch (marker) {
-        case 0xc0:
+        case MARKER.NIL:
             return null;
-        case 0xc2:
+        case MARKER.FALSE:
             return false;
-        case 0xc3:
+        case MARKER.TRUE:
             return true;
         // NeoVim writes file names as binary values that hold UTF-8, so binary values are read as text.
-        case 0xc4:
-            return text(reader.take(reader.unsigned(1)));
-        case 0xc5:
-            return text(reader.take(reader.unsigned(2)));
-        case 0xc6:
-            return text(reader.take(reader.unsigned(4)));
-        case 0xca:
-            reader.take(4);
+        case MARKER.BIN8:
+            return ByteReader.text(reader.take(reader.unsigned(1)));
+        case MARKER.BIN16:
+            return ByteReader.text(reader.take(reader.unsigned(2)));
+        case MARKER.BIN32:
+            return ByteReader.text(reader.take(reader.unsigned(FOUR_BYTES)));
+        case MARKER.FLOAT32:
+            reader.take(FOUR_BYTES);
             return null;
-        case 0xcb:
-            reader.take(8);
+        case MARKER.FLOAT64:
+            reader.take(EIGHT_BYTES);
             return null;
-        case 0xcc:
+        case MARKER.UINT8:
             return reader.unsigned(1);
-        case 0xcd:
+        case MARKER.UINT16:
             return reader.unsigned(2);
-        case 0xce:
-            return reader.unsigned(4);
-        case 0xcf:
-            return reader.unsigned(8);
-        case 0xd0:
+        case MARKER.UINT32:
+            return reader.unsigned(FOUR_BYTES);
+        case MARKER.UINT64:
+            return reader.unsigned(EIGHT_BYTES);
+        case MARKER.INT8:
             return reader.signed(1);
-        case 0xd1:
+        case MARKER.INT16:
             return reader.signed(2);
-        case 0xd2:
-            return reader.signed(4);
-        case 0xd3:
-            return reader.signed(8);
-        case 0xd9:
-            return text(reader.take(reader.unsigned(1)));
-        case 0xda:
-            return text(reader.take(reader.unsigned(2)));
-        case 0xdb:
-            return text(reader.take(reader.unsigned(4)));
-        case 0xdc:
+        case MARKER.INT32:
+            return reader.signed(FOUR_BYTES);
+        case MARKER.INT64:
+            return reader.signed(EIGHT_BYTES);
+        case MARKER.STR8:
+            return ByteReader.text(reader.take(reader.unsigned(1)));
+        case MARKER.STR16:
+            return ByteReader.text(reader.take(reader.unsigned(2)));
+        case MARKER.STR32:
+            return ByteReader.text(reader.take(reader.unsigned(FOUR_BYTES)));
+        case MARKER.ARRAY16:
             return array(reader, reader.unsigned(2), depth);
-        case 0xdd:
-            return array(reader, reader.unsigned(4), depth);
-        case 0xde:
+        case MARKER.ARRAY32:
+            return array(reader, reader.unsigned(FOUR_BYTES), depth);
+        case MARKER.MAP16:
             return map(reader, reader.unsigned(2), depth);
-        case 0xdf:
-            return map(reader, reader.unsigned(4), depth);
+        case MARKER.MAP32:
+            return map(reader, reader.unsigned(FOUR_BYTES), depth);
         default:
-            return damaged("Unsupported value type");
+            throw ByteReader.damagedError("Unsupported value type");
     }
 }
 
 // Decode the first value of a byte array, which is the whole item body in the ShaDa format.
 function decodeValue(bytes) {
-    return readValue(new Reader(bytes), 0);
+    return readValue(new ByteReader.Reader(bytes), 0);
 }
 
 // Read the next value from a shared reader, so a ShaDa item can read its type, timestamp, and length one after another.

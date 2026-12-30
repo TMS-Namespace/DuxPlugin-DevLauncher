@@ -1,13 +1,19 @@
 // ProviderValidator.qml - Check one draft IDE executable and its recent history asynchronously.
 // Rules: Only one check runs at a time, and a finished check reports its result without saving any setting.
-import "../../JS/Helpers/Constants.js" as Constants
-import "../Services"
+import ".."
+import "../../JS/Contracts/Values/ValidationTargetKind.js" as ValidationTargetKind
 import QtQuick
 import Quickshell.Io
 
 Item {
     id: root
 
+    // The command that limits each validation probe to the provider validation timeout.
+    readonly property string timeoutCommand: "timeout"
+    // The field that an executable failure is reported under.
+    readonly property string executableField: "executable"
+    // The time limit of each validation probe, passed to the timeout command.
+    readonly property string providerValidationTimeout: "4s"
     property var handler: null
     property bool running: false
     // The declared folders and files to test, in the order they are checked.
@@ -35,7 +41,7 @@ Item {
         executableProcess.outputText = "";
         executableProcess.hasExited = false;
         executableProcess.hasStreamed = false;
-        executableProcess.command = ["timeout", Constants.providerValidationTimeout, "which", handler.validationArgs()[0]];
+        executableProcess.command = [root.timeoutCommand, providerValidationTimeout, "which", handler.validationArgs()[0]];
         executableProcess.running = true;
         return true;
     }
@@ -51,7 +57,7 @@ Item {
             return ;
         }
         pathProcess.flag = flag;
-        pathProcess.command = ["timeout", Constants.providerValidationTimeout, "test", flag, target.path];
+        pathProcess.command = [root.timeoutCommand, providerValidationTimeout, "test", flag, target.path];
         pathProcess.running = true;
     }
 
@@ -71,7 +77,7 @@ Item {
             complete(false, target.label + " is missing or cannot be read: " + target.path, target.field);
             return ;
         }
-        if (target.kind === "file" ? entry.isDir : !entry.isDir) {
+        if (target.kind === ValidationTargetKind.File ? entry.isDir : !entry.isDir) {
             complete(false, target.label + " is missing or cannot be read: " + target.path, target.field);
             return ;
         }
@@ -105,7 +111,7 @@ Item {
         if (!probe || !probe.length)
             argumentsList[0] = resolvedPath;
 
-        versionProcess.command = ["timeout", Constants.providerValidationTimeout].concat(argumentsList);
+        versionProcess.command = [root.timeoutCommand, providerValidationTimeout].concat(argumentsList);
         versionProcess.running = true;
     }
 
@@ -116,7 +122,7 @@ Item {
 
         awaitingMetadata = false;
         if (!succeeded) {
-            complete(false, "The selected IDE executable could not be started.", "executable");
+            complete(false, "The selected IDE executable could not be started.", root.executableField);
             return ;
         }
         acceptExecutableOutput(text, "");
@@ -130,7 +136,7 @@ Item {
             root.validateRecents();
         } catch (caughtError) {
             Logger.error("validation", String(caughtError));
-            root.complete(false, caughtError.userMessage || "This IDE executable is not supported.", caughtError.field || "executable");
+            root.complete(false, caughtError.userMessage || "This IDE executable is not supported.", caughtError.field || root.executableField);
         }
     }
 
@@ -163,7 +169,7 @@ Item {
     // Associate a general history-read failure with the provider's required storage field.
     function historyField() {
         const target = paths.find(function(candidate) {
-            return !candidate.optional && candidate.kind === "directory" && candidate.field;
+            return !candidate.optional && candidate.kind === ValidationTargetKind.Directory && candidate.field;
         });
         return target ? target.field : "";
     }
@@ -185,7 +191,7 @@ Item {
             // which appends one newline; embedded newlines and trailing spaces belong to the path.
             const path = outputText.endsWith("\n") ? outputText.slice(0, -1) : outputText;
             if (exitStatus !== 0 || !path.startsWith("/")) {
-                root.complete(false, "Choose an IDE executable that exists and can be run.", "executable");
+                root.complete(false, "Choose an IDE executable that exists and can be run.", root.executableField);
                 return ;
             }
             root.resolvedPath = path;
@@ -193,6 +199,7 @@ Item {
             root.nextPath();
         }
 
+        // Record how the which command ended.
         onExited: function(exitCode) {
             exitStatus = exitCode;
             hasExited = true;
@@ -200,6 +207,7 @@ Item {
         }
 
         stdout: StdioCollector {
+            // Keep the path that the which command printed.
             onStreamFinished: {
                 executableProcess.outputText = text;
                 executableProcess.hasStreamed = true;
@@ -223,7 +231,7 @@ Item {
                 root.complete(false, target.label + " is missing or cannot be read: " + target.path, target.field);
                 return ;
             }
-            if (flag === "-r" && target.kind === "directory") {
+            if (flag === "-r" && target.kind === ValidationTargetKind.Directory) {
                 root.checkPath("-x");
             } else {
                 root.pathIndex++;
@@ -238,6 +246,7 @@ Item {
 
         printErrors: false
         onLoaded: root.metadataAnswered(true, text())
+        // A metadata file that cannot be loaded fails the executable check.
         onLoadFailed: function(error) {
             root.metadataAnswered(false, "");
         }
@@ -260,12 +269,13 @@ Item {
                 return ;
 
             if (exitStatus !== 0) {
-                root.complete(false, "The selected IDE executable could not be started.", "executable");
+                root.complete(false, "The selected IDE executable could not be started.", root.executableField);
                 return ;
             }
             root.acceptExecutableOutput(outputText, errorText);
         }
 
+        // Record how the version or probe command ended.
         onExited: function(exitCode) {
             exitStatus = exitCode;
             hasExited = true;
@@ -273,6 +283,7 @@ Item {
         }
 
         stdout: StdioCollector {
+            // Keep the standard output of the version or probe command.
             onStreamFinished: {
                 versionProcess.outputText = text;
                 versionProcess.hasStreamed = true;
@@ -281,6 +292,7 @@ Item {
         }
 
         stderr: StdioCollector {
+            // Keep the error output of the version or probe command.
             onStreamFinished: {
                 versionProcess.errorText = text;
                 versionProcess.hasErrorStreamed = true;

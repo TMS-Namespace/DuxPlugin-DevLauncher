@@ -37,6 +37,7 @@ DFloatingWindow {
     }
 
     visible: shown
+    // Clear the show intent when the window is hidden from outside, such as by the window manager.
     onVisibleChanged: {
         if (!visible)
             shown = false;

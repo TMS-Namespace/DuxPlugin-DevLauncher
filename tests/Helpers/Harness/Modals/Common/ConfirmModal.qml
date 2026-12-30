@@ -1,4 +1,5 @@
 // ConfirmModal.qml - Match Dux's confirmation callback and cancellation contract.
+// Rules: Stands in for Dux's ConfirmModal and must keep the showWithOptions option names and callbacks; button 0 cancels and any other button confirms.
 import QtQuick
 
 Item {
@@ -12,6 +13,7 @@ Item {
     property var onCancel: function() {
     }
 
+    // Take the dialog texts and callbacks from the options and show the dialog.
     function showWithOptions(options) {
         confirmTitle = options.title || "";
         confirmMessage = options.message || "";
@@ -24,6 +26,7 @@ Item {
         shouldBeVisible = true;
     }
 
+    // Hide the dialog and run the callback of the pressed button, as a check's way to click it.
     function _activate(button) {
         shouldBeVisible = false;
         if (button === 0)

@@ -1,9 +1,14 @@
 // NeoVimApi.test.js - Check history normalization, terminal-command launches, and the terminal and NeoVim checks.
 // Rules: Runs in plain node; the terminal command is split into words, every path stays one argument, and the program runs after the terminal.
+
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const source = require("../../../../Helpers/LoadSource.cjs");
+const errorCodes = source("Contracts/Values/ErrorCode.js");
+const installationTypes = source("Contracts/Values/InstallationType.js");
+const resourceKinds = source("Contracts/Values/ResourceKind.js");
+const validationTargetKinds = source("Contracts/Values/ValidationTargetKind.js");
 const { encodeShada } = require("../../../../Helpers/ShadaFixture.cjs");
 const api = source("Providers/NeoVim/JS/NeoVimApi.js").create();
 const propertiesModule = source("Providers/NeoVim/JS/NeoVimProperties.js");
@@ -11,6 +16,20 @@ const properties = propertiesModule.create(
     Object.assign(propertiesModule.defaultConfiguration(), { executable: "ghostty -e" })
 );
 const plain = (value) => JSON.parse(JSON.stringify(value));
+// The number of local paths that the real NeoVim fixture marks.
+const REAL_FIXTURE_RECORD_COUNT = 3;
+// A ShaDa timestamp, in whole seconds since the Unix epoch, that falls in late 2023.
+const FIXTURE_TIMESTAMP_SECONDS = 1700000000;
+// The same moment in milliseconds, which is how the provider reports every opened time.
+const FIXTURE_TIMESTAMP_MILLISECONDS = 1700000000000;
+// The ShaDa item type of a local file mark.
+const LOCAL_MARK_ITEM_TYPE = 10;
+// The timestamp, in seconds, of the older local mark.
+const OLDER_MARK_TIMESTAMP = 5;
+// The timestamp, in seconds, of the newer local mark.
+const NEWER_MARK_TIMESTAMP = 9;
+// The number of bytes kept from a ShaDa file, which cuts the file short of its first item.
+const TRUNCATED_FILE_BYTE_COUNT = 5;
 
 // Encode a ShaDa file in memory and return its bytes as a plain array, the form the reader passes on.
 function shadaBytes(items) {
@@ -20,11 +39,11 @@ function shadaBytes(items) {
 // The real NeoVim fixture yields its marked paths, with the folder kind taken from the folder list.
 const realBytes = Array.from(fs.readFileSync(path.join(__dirname, "..", "fixtures", "nvim-real.shada")));
 const records = plain(api.parseHistory({ bytes: realBytes, directories: ["/srv/dl-fixture/project"] }, properties));
-assert.equal(records.length, 3);
+assert.equal(records.length, REAL_FIXTURE_RECORD_COUNT);
 assert.deepEqual(records.map((record) => [record.path, record.kind]).sort(), [
-    ["/srv/dl-fixture/project", "folder"],
-    ["/srv/dl-fixture/project/main.lua", "file"],
-    ["/srv/dl-fixture/project/notes.md", "file"]
+    ["/srv/dl-fixture/project", resourceKinds.Folder],
+    ["/srv/dl-fixture/project/main.lua", resourceKinds.File],
+    ["/srv/dl-fixture/project/notes.md", resourceKinds.File]
 ]);
 assert.ok(
     records.every(
@@ -32,27 +51,32 @@ assert.ok(
             record.provider === properties.providerId &&
             record.providerName === "NeoVim" &&
             record.openedAt === record.recent &&
-            record.openedAt > 1700000000000
+            record.openedAt > FIXTURE_TIMESTAMP_MILLISECONDS
     )
 );
 
 // Timestamps come from ShaDa in seconds and are reported in milliseconds, like the other providers.
 const timed = plain(
     api.parseHistory(
-        { bytes: shadaBytes([{ type: 10, timestamp: 1700000000, data: { f: "/srv/a.md" } }]), directories: [] },
+        {
+            bytes: shadaBytes([
+                { type: LOCAL_MARK_ITEM_TYPE, timestamp: FIXTURE_TIMESTAMP_SECONDS, data: { f: "/srv/a.md" } }
+            ]),
+            directories: []
+        },
         properties
     )
 );
-assert.equal(timed[0].openedAt, 1700000000000);
-assert.equal(timed[0].kind, "file");
+assert.equal(timed[0].openedAt, FIXTURE_TIMESTAMP_MILLISECONDS);
+assert.equal(timed[0].kind, resourceKinds.File);
 
 // Marked paths alone are listed for the folder check, newest first.
 assert.deepEqual(
     plain(
         api.markedPaths({
             bytes: shadaBytes([
-                { type: 10, timestamp: 5, data: { f: "/srv/old" } },
-                { type: 10, timestamp: 9, data: { f: "/srv/new" } }
+                { type: LOCAL_MARK_ITEM_TYPE, timestamp: OLDER_MARK_TIMESTAMP, data: { f: "/srv/old" } },
+                { type: LOCAL_MARK_ITEM_TYPE, timestamp: NEWER_MARK_TIMESTAMP, data: { f: "/srv/new" } }
             ])
         })
     ),
@@ -88,7 +112,7 @@ assert.deepEqual(plain(api.launchArgs("/srv/x", otherTerminal, "/home/test")), [
 ]);
 assert.throws(
     () => api.launchArgs("", properties, "/home/test"),
-    (error) => error.code === "providerConfig"
+    (error) => error.code === errorCodes.ProviderConfig
 );
 
 // An empty terminal command, the default before the user fills it in, is refused by the validator's first call and by the launch.
@@ -103,7 +127,10 @@ assert.throws(
 );
 
 // Flatpak and Snap launch their NeoVim through their launcher, after the same terminal command.
-const flatpak = Object.assign({}, properties, { installationType: "flatpak", extraArguments: ["--clean"] });
+const flatpak = Object.assign({}, properties, {
+    installationType: installationTypes.Flatpak,
+    extraArguments: ["--clean"]
+});
 assert.deepEqual(plain(api.launchArgs("/srv/x", flatpak, "/home/test")), [
     "ghostty",
     "-e",
@@ -113,7 +140,7 @@ assert.deepEqual(plain(api.launchArgs("/srv/x", flatpak, "/home/test")), [
     "--clean",
     "/srv/x"
 ]);
-const snap = Object.assign({}, properties, { installationType: "snap", extraArguments: [] });
+const snap = Object.assign({}, properties, { installationType: installationTypes.Snap, extraArguments: [] });
 assert.deepEqual(plain(api.launchArgs("/srv/x", snap, "/home/test")), [
     "ghostty",
     "-e",
@@ -161,8 +188,8 @@ const paths = plain(api.validationPaths(properties, "/home/test", "/home/test/.c
 assert.deepEqual(
     paths.map((target) => [target.label, target.kind, target.optional]),
     [
-        ["NeoVim state folder", "directory", false],
-        ["NeoVim ShaDa history file", "file", true]
+        ["NeoVim state folder", validationTargetKinds.Directory, false],
+        ["NeoVim ShaDa history file", validationTargetKinds.File, true]
     ]
 );
 assert.equal(paths[1].path, "/home/test/.local/state/nvim/shada/main.shada");
@@ -171,10 +198,16 @@ assert.equal(paths[1].path, "/home/test/.local/state/nvim/shada/main.shada");
 assert.throws(
     () =>
         api.parseHistory(
-            { bytes: shadaBytes([{ type: 10, timestamp: 1, data: { f: "/srv/x" } }]).slice(0, 5), directories: [] },
+            {
+                bytes: shadaBytes([{ type: LOCAL_MARK_ITEM_TYPE, timestamp: 1, data: { f: "/srv/x" } }]).slice(
+                    0,
+                    TRUNCATED_FILE_BYTE_COUNT
+                ),
+                directories: []
+            },
             properties
         ),
-    (error) => error.code === "parse"
+    (error) => error.code === errorCodes.Parse
 );
 console.log("NeoVimApi tests passed");
 

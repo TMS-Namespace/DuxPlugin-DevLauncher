@@ -1,9 +1,14 @@
 // VSCodeValidation.js - Check that a VS Code executable answers as VS Code, its switches are accepted, and its history is usable.
-.pragma library
-.import "../../../Plugin/JS/Contracts/InstallationType.js" as InstallationType
-.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
-.import "VSCodeConstants.js" as Constants
 // Rules: Pure checks: throws PluginError for a wrong executable, a rejected switch, or unusable history; no process, QML types or logging.
+.pragma library
+.import "../../../Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+.import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
+.import "../../../Plugin/JS/Contracts/Values/ErrorCode.js" as ErrorCode
+.import "./VSCodeConstants.js" as Constants
+
+// The settings field that an executable error points at.
+
+var EXECUTABLE_FIELD = "executable";
 
 // A VS Code compatible CLI prints a version; its executable must have a known name.
 function validateExecutable(output, properties) {
@@ -14,10 +19,10 @@ function validateExecutable(output, properties) {
                 .startsWith("app/" + Constants.FLATPAK_ID + "/")
         )
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Choose a working VS Code Flatpak installation.",
                 String(output),
-                "executable"
+                EXECUTABLE_FIELD
             );
         return true;
     }
@@ -30,10 +35,10 @@ function validateExecutable(output, properties) {
                 })
         )
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Choose a working VS Code Snap installation.",
                 String(output),
-                "executable"
+                EXECUTABLE_FIELD
             );
         return true;
     }
@@ -41,10 +46,10 @@ function validateExecutable(output, properties) {
     const allowed = ["code", "code-insiders", "code-oss", "codium", "codium-insiders", "cursor"];
     if (allowed.indexOf(name) < 0 || !/^\d+\.\d+(?:\.\d+)?/m.test(String(output || "")))
         throw new PluginError.PluginError(
-            PluginError.Code.PROVIDER_CONFIG,
+            ErrorCode.ProviderConfig,
             "Choose a VS Code compatible executable that responds to --version.",
             properties.executable,
-            "executable"
+            EXECUTABLE_FIELD
         );
     return true;
 }
@@ -76,7 +81,7 @@ function validateArguments(output, errorOutput, properties) {
         const argument = argumentsList[index];
         if (!argument.startsWith("-"))
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Additional arguments must be IDE switches or their values.",
                 argument,
                 "extraArguments"
@@ -85,7 +90,7 @@ function validateArguments(output, errorOutput, properties) {
             const value = argumentsList[++index];
             if (!value || !value.trim() || value.startsWith("-"))
                 throw new PluginError.PluginError(
-                    PluginError.Code.PROVIDER_CONFIG,
+                    ErrorCode.ProviderConfig,
                     argument + " needs a value in Additional command arguments.",
                     argument,
                     "extraArguments"
@@ -99,7 +104,7 @@ function validateArguments(output, errorOutput, properties) {
         )
     )
         throw new PluginError.PluginError(
-            PluginError.Code.PROVIDER_CONFIG,
+            ErrorCode.ProviderConfig,
             "This IDE rejected an additional command argument. Check the switches and values.",
             response.slice(0, Constants.MAX_DIAGNOSTIC_CHARACTERS),
             "extraArguments"
@@ -111,7 +116,7 @@ function validateArguments(output, errorOutput, properties) {
 function validateHistory(records, properties) {
     if (!records.length)
         throw new PluginError.PluginError(
-            PluginError.Code.PROVIDER_CONFIG,
+            ErrorCode.ProviderConfig,
             "No recent local files or projects were found for this IDE. Check its data folder.",
             properties.settings.configDirectory,
             "config"

@@ -1,4 +1,5 @@
 // FileMetadataStub.qml - Answer the file metadata requests of the launcher harness the way Dux does: a real path is found, a missing one reports ENOENT, and a folder is a folder.
+// Rules: Stands in for Dux's file metadata service (Host.files) and must keep its contract: stat answers later, never during the call, with an entry or an error and code.
 import QtQuick
 import Quickshell.Io
 
@@ -11,6 +12,7 @@ QtObject {
     // Probes whether one path exists: a FileView loads a file, reports a folder as error 4, and a missing path as error 2.
     property Component probeType
 
+    // Count the request and start a probe that answers the callback later.
     function stat(path, callback) {
         requests++;
         probeType.createObject(fileMetadata, {

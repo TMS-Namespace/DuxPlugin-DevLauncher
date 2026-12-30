@@ -1,12 +1,20 @@
 // LocalGitApi.js - Turn find output for one folder into repository records, and refuse everything a folder cannot do.
+// Rules: Pure parsing and checks: never runs a process and throws PluginError for anything a scanned folder cannot do; no QML types or logging.
 .pragma library
-.import "../../../Plugin/JS/Contracts/ProviderApi.js" as Base
+.import "../../../Plugin/JS/Contracts/Providers/ProviderApi.js" as Base
 .import "../../../Plugin/JS/Contracts/PluginError.js" as PluginError
+.import "../../../Plugin/JS/Contracts/Values/ErrorCode.js" as ErrorCode
 .import "../../../Plugin/JS/Helpers/Constants.js" as PluginConstants
-.import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
-.import "FolderScanningHelper.js" as FolderScanningHelper
-.import "LocalGitConstants.js" as Constants
+.import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
+.import "./FolderScanningHelper.js" as FolderScanningHelper
+.import "./LocalGitConstants.js" as Constants
+.import "../../../Plugin/JS/Contracts/Values/ValidationTargetKind.js" as ValidationTargetKind
 
+// The argument that makes find print its version, so the validator can check the executable.
+
+var VERSION_ARGUMENT = "--version";
+
+// The API of a scanned folder: it reads find output and checks the folder, but never opens items.
 var LocalGitApi = class LocalGitApi extends Base.ProviderApi {
     // The scanned folder is the only source; the reader runs find on it.
     sources(properties) {
@@ -23,17 +31,13 @@ var LocalGitApi = class LocalGitApi extends Base.ProviderApi {
     }
 
     // A folder source never opens items.
-    launchArgs(path, properties, home) {
-        throw new PluginError.PluginError(
-            PluginError.Code.PROVIDER_CONFIG,
-            "This source cannot open items.",
-            "launchArgs"
-        );
+    launchArgs(path, properties, home, kind) {
+        throw new PluginError.PluginError(ErrorCode.ProviderConfig, "This source cannot open items.", "launchArgs");
     }
 
     // The find version probe, so the validator can check the executable like any other source.
     validationArgs(properties, home) {
-        return [Constants.EXECUTABLE, Constants.VERSION_ARGUMENT];
+        return [Constants.EXECUTABLE, VERSION_ARGUMENT];
     }
 
     // The folder itself must be readable; nothing else is declared.
@@ -42,7 +46,7 @@ var LocalGitApi = class LocalGitApi extends Base.ProviderApi {
             {
                 label: "Scan folder",
                 path: PathRules.expand(properties.settings.folder, home, configHome),
-                kind: "directory",
+                kind: ValidationTargetKind.Directory,
                 optional: false,
                 unique: true
             }
@@ -53,7 +57,7 @@ var LocalGitApi = class LocalGitApi extends Base.ProviderApi {
     validateExecutable(output, properties) {
         if (!/\bfind\b/i.test(String(output || "")))
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "Choose a find executable for the scanned folder.",
                 properties.executable
             );
@@ -64,7 +68,7 @@ var LocalGitApi = class LocalGitApi extends Base.ProviderApi {
     validateArguments(output, errorOutput, properties) {
         if (properties.extraArguments.length)
             throw new PluginError.PluginError(
-                PluginError.Code.PROVIDER_CONFIG,
+                ErrorCode.ProviderConfig,
                 "A scanned folder takes no additional arguments.",
                 "extraArguments"
             );

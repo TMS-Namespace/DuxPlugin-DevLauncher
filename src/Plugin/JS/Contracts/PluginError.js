@@ -1,8 +1,10 @@
 // PluginError.js - Keep friendly provider errors separate from diagnostic details.
+// Rules: Callers put only friendly, safe text in the user message; text from foreign errors goes into the details only. No QML types or logging.
 .pragma library
-var Code = Object.freeze({ PROVIDER_CONFIG: "providerConfig", PARSE: "parse", STORAGE: "storage" });
+.import "./Values/ErrorCode.js" as ErrorCode
 
 // One error type crosses the JavaScript and QML boundary.
+
 function PluginError(code, userMessage, details, field) {
     this.name = "PluginError";
     this.code = code;
@@ -19,5 +21,5 @@ PluginError.prototype.constructor = PluginError;
 function from(value) {
     return value instanceof PluginError
         ? value
-        : new PluginError(Code.PARSE, "Could not read an IDE's recent history.", String(value));
+        : new PluginError(ErrorCode.Parse, "Could not read an IDE's recent history.", String(value));
 }

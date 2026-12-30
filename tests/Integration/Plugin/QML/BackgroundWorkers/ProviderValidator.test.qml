@@ -1,6 +1,8 @@
 // ProviderValidator.test.qml - Verify a provider that cannot start does not leave validation pending.
 // Rules: Runs in the offscreen shell with real validators and fixtures; a provider that cannot start must finish validation with a failure, never stay pending.
-import "../../../../../src/Plugin/QML/Services" as Services
+import "../../../../../src/Plugin/JS/Contracts/Values/InstallationType.js" as InstallationType
+import "../../../../../src/Plugin/JS/Contracts/Values/ValidationTargetKind.js" as ValidationTargetKind
+import "../../../../../src/Plugin/QML" as Plugin
 import QtQuick
 import Quickshell
 
@@ -21,7 +23,7 @@ QtObject {
                 // Stub: reports the Unicode directory as the only required validation path.
                 return [{
                     "path": directory,
-                    "kind": "directory",
+                    "kind": ValidationTargetKind.Directory,
                     "field": "config",
                     "label": "Data",
                     "optional": false
@@ -62,11 +64,11 @@ QtObject {
 
     // Validate and launch each real provider facade against an isolated Snap executable and history fixture.
     function startSnapCheck(type, next) {
-        const provider = Services.ProvidersManager.candidate({
+        const provider = Plugin.ProvidersManager.candidate({
             "id": type === "vscode" ? fixture.firstIdentifier : fixture.secondIdentifier,
             "type": type,
             "name": "Snap IDE",
-            "installationType": "snap",
+            "installationType": InstallationType.Snap,
             "executable": Quickshell.env("DEV_LAUNCHER_SNAP_PATH"),
             "config": fixture.fixtureRoot + (type === "vscode" ? "/Code" : "/Zed"),
             "shared": "",
@@ -89,8 +91,8 @@ QtObject {
 
     // Rider validates installation metadata without opening the IDE, then reads the versioned history.
     function startRiderCheck(installationType, next) {
-        const executable = installationType === "snap" ? Quickshell.env("DEV_LAUNCHER_SNAP_PATH") : Quickshell.env("DEV_LAUNCHER_RIDER_PATH");
-        const provider = Services.ProvidersManager.candidate({
+        const executable = installationType === InstallationType.Snap ? Quickshell.env("DEV_LAUNCHER_SNAP_PATH") : Quickshell.env("DEV_LAUNCHER_RIDER_PATH");
+        const provider = Plugin.ProvidersManager.candidate({
             "id": fixture.thirdIdentifier,
             "type": "rider",
             "name": "Rider",
@@ -105,7 +107,7 @@ QtObject {
             if (!checks.fixture.expect(accepted && validator.resolvedPath === executable, "Rider " + installationType + " validation failed: " + message))
                 return ;
 
-            if (installationType === "snap")
+            if (installationType === InstallationType.Snap)
                 provider.launch("/tmp/snap-rider-item");
 
             validator.destroy();

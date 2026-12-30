@@ -1,13 +1,14 @@
 // ZedProvider.js - The only JavaScript entry point the plugin uses for Zed.
+// Rules: Entry point only: each method hands the call to a Zed module; no logic, QML types or logging.
 .pragma library
-.import "../../../../Plugin/JS/Contracts/ProviderBase.js" as Base
+.import "../../../../Plugin/JS/Contracts/Providers/ProviderBase.js" as Base
 .import "../ZedApi.js" as ZedApi
 .import "../ZedConstants.js" as Constants
 .import "../ZedDescriptor.js" as ZedDescriptor
 .import "../ZedProperties.js" as ZedProperties
-// Rules: Entry point only: each method hands the call to a Zed module; no logic, QML types or logging.
 
 // Zed's entry point: each method hands the call to the matching Zed module.
+
 var ZedProvider = class ZedProvider extends Base.ProviderBase {
     // Return the Zed provider type identifier.
     typeId() {

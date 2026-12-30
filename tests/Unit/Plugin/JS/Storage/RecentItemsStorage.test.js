@@ -1,7 +1,10 @@
 // RecentItemsStorage.test.js - Check the saved recent-items list: entries, GUIDs and icon names survive a round trip, and invalid or repeated entries are dropped and counted.
 // Rules: Runs in plain node; a saved list must decode to the entries it was encoded from, and a value that is not a list is treated as empty.
+
 const assert = require("node:assert/strict");
 const source = require("../../../../Helpers/LoadSource.cjs");
+const resourceKinds = source("Contracts/Values/ResourceKind.js");
+const resourceTypes = source("Contracts/Values/ResourceType.js");
 const storage = source("Storage/RecentItemsStorage.js");
 
 // Compare two values as JSON text, because the module runs in its own realm and its objects do not share this prototype.
@@ -11,38 +14,54 @@ function assertSame(actual, expected, message) {
 
 const appId = "4c8620ac-08b2-4f28-bcd7-cbe29a37b597";
 const notesId = "7b65f5c6-7284-47cf-9ce2-9a4a71a16571";
+// The time the app was opened in its VS Code source record.
+const APP_SOURCE_OPENED_AT = 10;
+// The recent date of the app entry, which is the date its VS Code source reports.
+const APP_DATE = 10;
+// The time the app was last launched from the launcher.
+const APP_LAUNCHED_AT = 5;
+// The time the notes file was opened in its Zed source record.
+const NOTES_SOURCE_OPENED_AT = 3;
+// The recent date of the notes entry, which is the date its Zed source reports.
+const NOTES_DATE = 3;
+// An icon name that is a number instead of text, which the decoder must drop.
+const NUMERIC_ICON_NAME = 7;
+// The number of invalid or repeated entries in the damaged list, each of which is dropped and counted.
+const DAMAGED_ENTRY_DROP_COUNT = 8;
+// The number of entries without usable dates or counts in the shaped list, each of which is dropped and counted.
+const UNSHAPED_ENTRY_DROP_COUNT = 3;
 const entries = [
     {
         id: appId,
         path: "/home/u/code/app",
         name: "app",
-        kind: "repository",
-        sources: [{ id: "vscode", name: "VS Code", openedAt: 10 }],
+        kind: resourceKinds.Repository,
+        sources: [{ id: "vscode", name: "VS Code", openedAt: APP_SOURCE_OPENED_AT }],
         modifiedAt: 0,
         statAt: 0,
-        date: 10,
+        date: APP_DATE,
         datedAt: 0,
         scannedAt: 0,
         count: 2,
-        launchedAt: 5,
+        launchedAt: APP_LAUNCHED_AT,
         lastIde: "vscode",
-        locationType: "local"
+        locationType: resourceTypes.Local
     },
     {
         id: notesId,
         path: "/home/u/notes.md",
         name: "notes.md",
-        kind: "file",
-        sources: [{ id: "zed", name: "Zed", openedAt: 3 }],
+        kind: resourceKinds.File,
+        sources: [{ id: "zed", name: "Zed", openedAt: NOTES_SOURCE_OPENED_AT }],
         modifiedAt: 0,
         statAt: 0,
-        date: 3,
+        date: NOTES_DATE,
         datedAt: 0,
         scannedAt: 0,
         count: 0,
         launchedAt: 0,
         lastIde: "",
-        locationType: "local"
+        locationType: resourceTypes.Local
     }
 ];
 const iconNames = ["", "text-markdown"];
@@ -94,11 +113,17 @@ assertSame(storage.decode(earlierFormat), { items: [], dropped: 2 }, "entries wi
 // a GUID that is not in the version 4 format, a repeated GUID, a repeated path, a null, and a plain string.
 const damaged = storage.decode([
     entries[0],
-    { id: notesId, path: "", name: "x", kind: "file", sources: [] },
-    { id: notesId, path: "/x", name: "x", kind: "file", sources: [{ id: "vscode" }] },
-    { id: notesId, path: "/y", name: "y", kind: "file", sources: [], iconName: 7 },
-    { id: "not-a-guid", path: "/z", name: "z", kind: "file", sources: [] },
-    { id: "9c8620ac-08b2-4f28-bcd7-cbe29a37b597", path: "/home/u/code/app", name: "app", kind: "file", sources: [] },
+    { id: notesId, path: "", name: "x", kind: resourceKinds.File, sources: [] },
+    { id: notesId, path: "/x", name: "x", kind: resourceKinds.File, sources: [{ id: "vscode" }] },
+    { id: notesId, path: "/y", name: "y", kind: resourceKinds.File, sources: [], iconName: NUMERIC_ICON_NAME },
+    { id: "not-a-guid", path: "/z", name: "z", kind: resourceKinds.File, sources: [] },
+    {
+        id: "9c8620ac-08b2-4f28-bcd7-cbe29a37b597",
+        path: "/home/u/code/app",
+        name: "app",
+        kind: resourceKinds.File,
+        sources: []
+    },
     Object.assign({}, entries[0], { path: "/other/path" }),
     null,
     "text",
@@ -109,7 +134,7 @@ assertSame(
     [appId, notesId],
     "only the valid entries are kept, the first of each repeated GUID or path"
 );
-assert.equal(damaged.dropped, 8, "each dropped entry is counted");
+assert.equal(damaged.dropped, DAMAGED_ENTRY_DROP_COUNT, "each dropped entry is counted");
 
 // An entry with the identity fields but missing or non-numeric dates and counts is dropped, because sorting would read NaN.
 const withoutDate = Object.assign({}, entries[1], { id: "5d8c3f1e-2b4a-4c6d-8e9f-0a1b2c3d4e5f" });
@@ -130,7 +155,11 @@ assertSame(
     [notesId],
     "only the entry with every date and count is kept"
 );
-assert.equal(shaped.dropped, 3, "entries with missing or non-numeric dates are counted as dropped");
+assert.equal(
+    shaped.dropped,
+    UNSHAPED_ENTRY_DROP_COUNT,
+    "entries with missing or non-numeric dates are counted as dropped"
+);
 
 // A saved value that is not a list is treated as an empty list, not as an error.
 assertSame(storage.decode({ path: "/x" }), { items: [], dropped: 0 }, "a value that is not a list is empty");

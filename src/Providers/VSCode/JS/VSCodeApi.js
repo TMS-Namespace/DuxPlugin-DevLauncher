@@ -1,19 +1,27 @@
 // VSCodeApi.js - Describe VS Code history files, parse local recents, and build launch args.
-.pragma library
-.import "../../../Plugin/JS/Contracts/ProviderApi.js" as Base
-.import "../../../Plugin/JS/Helpers/PathRules.js" as PathRules
-.import "VSCodeConstants.js" as Constants
-.import "VSCodeCommands.js" as VSCodeCommands
-.import "VSCodeValidation.js" as VSCodeValidation
 // Rules: Pure history parsing and command building: throws PluginError for bad input and never runs a process; no QML types or logging.
-// The deduction of one step: (LAUNCH_DECAY_BASE ^ order_index) hours, capped at ten days, in milliseconds.
-// Each entry's estimated date is the previous entry's date less its own step's deduction, starting from the history file's time.
-function stepDeduction(orderIndex) {
-    return (
-        Math.min(Math.pow(Constants.LAUNCH_DECAY_BASE, orderIndex), Constants.LAUNCH_MAX_DEDUCTION_HOURS) *
-        Constants.HOUR_MILLISECONDS
-    );
-}
+.pragma library
+.import "../../../Plugin/JS/Contracts/Providers/ProviderApi.js" as Base
+.import "../../../Plugin/JS/Helpers/Files/PathRules.js" as PathRules
+.import "./VSCodeConstants.js" as Constants
+.import "./VSCodeCommands.js" as VSCodeCommands
+.import "./VSCodeValidation.js" as VSCodeValidation
+.import "../../../Plugin/JS/Contracts/Values/ResourceKind.js" as ResourceKind
+.import "../../../Plugin/JS/Contracts/Values/ValidationTargetKind.js" as ValidationTargetKind
+.import "./VSCodeLaunchDates.js" as LaunchDates
+
+// The key of the recent-items list in the VS Code state database.
+
+var RECENT_KEY = "history.recentlyOpenedPathsList";
+// The key of the recent-items list in the storage JSON file.
+var JSON_KEY = "openedPathsList";
+// The shared storage folder of each executable basename that does not give one directly. Any other basename is lowercased, with spaces as dashes.
+// The stable build shares the provider type name, and Insiders uses its own folder name.
+var SHARED_NAMES = Object.freeze({ Code: Constants.PROVIDER_TYPE, "Code - Insiders": "vscode-insiders" });
+
+// The settings fields that validation paths point at: the IDE data folder and the shared history folder.
+var CONFIG_FIELD = "config";
+var SHARED_FIELD = "shared";
 
 // The VS Code history reader and command builder for native, Flatpak and Snap installations.
 var VSCodeApi = class VSCodeApi extends Base.ProviderApi {
@@ -24,21 +32,21 @@ var VSCodeApi = class VSCodeApi extends Base.ProviderApi {
         let shared = properties.settings.sharedStorageDirectory;
         if (!shared && /(?:^|\/)\.config\/[^/]+$/.test(config)) {
             const basename = config.split("/").pop();
-            const sharedName = Constants.SHARED_NAMES[basename] || basename.toLowerCase().replace(/\s+/g, "-");
+            const sharedName = SHARED_NAMES[basename] || basename.toLowerCase().replace(/\s+/g, "-");
             shared = "~/." + sharedName + "-shared";
         }
-        if (shared) sources.push({ path: shared + "/sharedStorage/state.vscdb", key: Constants.RECENT_KEY });
-        sources.push({ path: config + "/User/globalStorage/state.vscdb", key: Constants.RECENT_KEY });
-        sources.push({ path: config + "/User/globalStorage/storage.json", key: Constants.JSON_KEY });
+        if (shared) sources.push({ path: shared + "/sharedStorage/state.vscdb", key: RECENT_KEY });
+        sources.push({ path: config + "/User/globalStorage/state.vscdb", key: RECENT_KEY });
+        sources.push({ path: config + "/User/globalStorage/storage.json", key: JSON_KEY });
         return sources;
     }
     // Preserve stored order while accepting local folders, files, and workspace files.
     parseHistory(snapshot, properties) {
         const history = snapshot.history || {};
         const fields = [
-            ["entries", "folder"],
-            ["workspaces3", "folder"],
-            ["files2", "file"]
+            ["entries", ResourceKind.Folder],
+            ["workspaces3", ResourceKind.Folder],
+            ["files2", ResourceKind.File]
         ];
         const records = [];
         // The position counts entries across all three lists, so the estimate follows the order VS Code stores them in.
@@ -57,11 +65,11 @@ var VSCodeApi = class VSCodeApi extends Base.ProviderApi {
                 const path = PathRules.resourcePath(candidate);
                 if (!path) continue;
                 const kind = path.endsWith(".code-workspace")
-                    ? "workspace"
+                    ? ResourceKind.Workspace
                     : entry && entry.fileUri
-                      ? "file"
+                      ? ResourceKind.File
                       : field[1];
-                estimate = Math.max(0, estimate - stepDeduction(position));
+                estimate = Math.max(0, estimate - LaunchDates.stepDeduction(position));
                 const openedAt = estimate > 0 ? Math.round(estimate) : 0;
                 records.push({
                     path: path,
@@ -80,10 +88,10 @@ var VSCodeApi = class VSCodeApi extends Base.ProviderApi {
     validationPaths(properties, home, configHome) {
         const paths = [
             {
-                field: "config",
+                field: CONFIG_FIELD,
                 label: "IDE data folder",
                 path: PathRules.expand(properties.settings.configDirectory, home, configHome),
-                kind: "directory",
+                kind: ValidationTargetKind.Directory,
                 optional: false,
                 unique: true
             }
@@ -91,10 +99,10 @@ var VSCodeApi = class VSCodeApi extends Base.ProviderApi {
         const shared = properties.settings.sharedStorageDirectory;
         if (shared)
             paths.push({
-                field: "shared",
+                field: SHARED_FIELD,
                 label: "Shared history folder",
                 path: PathRules.expand(shared, home, configHome),
-                kind: "directory",
+                kind: ValidationTargetKind.Directory,
                 optional:
                     shared === Constants.DEFAULT_SHARED_STORAGE_DIRECTORY ||
                     shared === Constants.FLATPAK_SHARED_DIRECTORY,
@@ -102,18 +110,18 @@ var VSCodeApi = class VSCodeApi extends Base.ProviderApi {
             });
         for (const source of this.sources(properties))
             paths.push({
-                field: shared && source.path.startsWith(shared + "/") ? "shared" : "config",
+                field: shared && source.path.startsWith(shared + "/") ? SHARED_FIELD : CONFIG_FIELD,
                 label: "IDE history file",
                 path: PathRules.expand(source.path, home, configHome),
-                kind: "file",
+                kind: ValidationTargetKind.File,
                 optional: true,
                 unique: false
             });
         return paths;
     }
-    // Build the launch command through the command module, passing the open kind that the caller supplies.
-    launchArgs(path, properties, home) {
-        return VSCodeCommands.launchArgs(path, properties, home, arguments[3]);
+    // Build the launch command through the command module, passing the open kind ("file" or "folder") that the caller supplies.
+    launchArgs(path, properties, home, kind) {
+        return VSCodeCommands.launchArgs(path, properties, home, kind);
     }
     // Build the executable check through the command module.
     validationArgs(properties, home) {
