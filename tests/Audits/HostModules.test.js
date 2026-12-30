@@ -18,8 +18,8 @@ const packagedShellRoot = "/usr/share/quickshell/dms";
 const wrappedHostFiles = { "Modals/FileBrowser/FileBrowserModal.qml": "DCommon/FileBrowser/FileBrowserModal.qml" };
 // Members that a stand-in declares only for the checks. The keys are stand-in paths; each name is a test hook or test data.
 const testOnlyMembers = {
-    // A write to this key throws, so the checks can simulate a failed save.
-    "Common/SettingsData.qml": ["failingKey"],
+    // A write to this key throws, so the checks can simulate a failed save; the write count shows when a save happened.
+    "Common/SettingsData.qml": ["failingKey", "pluginSettingWrites"],
     // The trigger table that the stand-in returns to the launcher under test.
     "Services/AppSearchService.qml": ["builtInTriggers"],
     // The trigger table that the stand-in returns for plugins under test.

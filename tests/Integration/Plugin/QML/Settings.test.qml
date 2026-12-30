@@ -92,9 +92,15 @@ Item {
             Qt.quit();
             return ;
         }
+        const writesBeforeGroupToggles = HostCommon.SettingsData.pluginSettingWrites;
         root.settingsPage.globalSettingsGroup.expanded = true;
         root.settingsPage.repositorySettingsGroup.expanded = true;
         root.settingsPage.ideSettingsGroup.expanded = true;
+        if (HostCommon.SettingsData.pluginSettingWrites !== writesBeforeGroupToggles) {
+            console.warn("T:FAIL group toggles wrote settings before they settled");
+            Qt.quit();
+            return ;
+        }
         root.settingsPage.resultsLimitDropdown.valueChanged("50");
         if (root.settingsPage.controller.resultsLimit !== checks.changedResultsLimit || root.settings.resultsLimit !== checks.changedResultsLimit || root.settingsPage.resultsLimitDropdown.currentValue !== "50" || root.pluginDataChanges !== 0 || !root.settingsPage.globalSettingsGroup.expanded) {
             console.warn("T:FAIL result limit dropdown");
@@ -110,13 +116,24 @@ Item {
         }
         root.settingsPage.ageFilterStepper.onIncrement();
         root.settingsPage.ageUnitDropdown.valueChanged("months");
+        // A drag step only moves the slider; the depth is saved once when the drag ends.
+        const writesBeforeDragStep = HostCommon.SettingsData.pluginSettingWrites;
         root.settingsPage.repositoryDepthSlider.sliderValueChanged(checks.changedRepositoryDepth);
+        if (HostCommon.SettingsData.pluginSettingWrites !== writesBeforeDragStep || root.settingsPage.controller.repositoryDepth === checks.changedRepositoryDepth) {
+            console.warn("T:FAIL repository depth saved during the drag");
+            Qt.quit();
+            return ;
+        }
+        root.settingsPage.repositoryDepthSlider.sliderDragFinished(checks.changedRepositoryDepth);
         if (root.settingsPage.controller.repositoryDepth !== checks.changedRepositoryDepth || root.settings.repositoryDepth !== checks.changedRepositoryDepth || !root.settingsPage.repositorySettingsGroup.expanded || root.pluginDataChanges !== 0) {
             console.warn("T:FAIL repository depth slider or group state");
             Qt.quit();
             return ;
         }
         root.settingsPage.repositoryDepthSlider.sliderValueChanged(checks.defaultRepositoryDepth);
+        root.settingsPage.repositoryDepthSlider.sliderDragFinished(checks.defaultRepositoryDepth);
+        // Closing the page saves its waiting group state; the next page must then restore it.
+        root.settingsPage.storeExpanded();
         const previousPage = root.settingsPage;
         root.settingsPage = settingsComponent.createObject(root.testWindowSurface.contentItem, {
             "width": checks.settingsPageWidth

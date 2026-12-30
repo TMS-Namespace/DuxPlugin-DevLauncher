@@ -57,18 +57,26 @@ PluginSettings {
     })
     // True while the saved state is being applied, so applying it is never saved back as a user change.
     property bool restoringExpanded: false
+    // The open groups changed since the page was opened, waiting to be saved when the page is left; null when nothing changed.
+    property var pendingExpanded: null
 
-    // Save the open groups through the storage object, so they survive a reload of this page. Applying the saved state is skipped.
+    // Record the open groups after a toggle. Nothing is written here: each save rewrites the whole plugin settings file, so the groups are saved once, when the page is left. Applying the saved state is skipped.
     function rememberExpanded() {
         if (restoringExpanded)
             return ;
 
-        const expanded = {
+        pendingExpanded = {
             "global": globalSettingsSection.expanded,
             "repositories": repositorySettingsSection.expanded,
             "ides": ideSettingsSection.expanded
         };
-        if (JSON.stringify(expanded) === JSON.stringify(savedExpanded))
+    }
+
+    // Save the waiting open groups through the storage object, so they survive a reload of this page. An unchanged state is never written again.
+    function storeExpanded() {
+        const expanded = pendingExpanded;
+        pendingExpanded = null;
+        if (!expanded || JSON.stringify(expanded) === JSON.stringify(savedExpanded))
             return ;
 
         if (DataStorage.save("expandedSettings", expanded))
@@ -116,6 +124,8 @@ PluginSettings {
         initialExpanded = savedExpanded;
         restoringExpanded = false;
     }
+    // Leaving the page (the host replaces or destroys it) saves the open groups once, if they changed.
+    Component.onDestruction: root.storeExpanded()
 
     // The controller that owns this page's folder and IDE lists and saves them.
     SettingsController {
@@ -352,7 +362,8 @@ PluginSettings {
                     StyledText {
                         id: repositoryDepthValue
 
-                        text: settingsController.repositoryDepth + " levels"
+                        // Follows the slider while it is dragged; the saved value is applied when the drag ends.
+                        text: repositoryDepthControl.value + " levels"
                         color: Theme.surfaceText
                         font.pixelSize: Theme.fontSizeMedium
                         horizontalAlignment: Text.AlignRight
@@ -367,9 +378,9 @@ PluginSettings {
                         maximum: Constants.maxRepositoryDepth
                         value: settingsController.repositoryDepth
                         wheelEnabled: false
-                        // Save the chosen scan depth.
-                        onSliderValueChanged: function(value) {
-                            settingsController.setRepositoryDepth(value);
+                        // Save the chosen scan depth once, when the drag or click ends, not on every step of a drag.
+                        onSliderDragFinished: function(finalValue) {
+                            settingsController.setRepositoryDepth(finalValue);
                         }
                     }
 

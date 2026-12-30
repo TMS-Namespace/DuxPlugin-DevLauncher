@@ -10,6 +10,8 @@ QtObject {
     property var pluginSettings: ({
     })
     property string failingKey: ""
+    // How many plugin settings were written, so checks can tell when a save happens.
+    property int pluginSettingWrites: 0
 
     // Store one plugin setting in memory, or throw for the key that is set to fail.
     function setPluginSetting(pluginId, key, value) {
@@ -17,6 +19,7 @@ QtObject {
             throw new Error("simulated settings write failure");
 
         pluginSettings[pluginId][key] = value;
+        pluginSettingWrites++;
     }
 
     // Return one saved plugin setting, or the default when it is not saved.
