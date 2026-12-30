@@ -25,7 +25,9 @@ assert.equal(integrity.damaged("providers", [{ id: "one" }]), false);
 assert.equal(integrity.damaged("folders", undefined), false);
 assert.equal(integrity.damaged("folders", null), true);
 assert.equal(integrity.damaged("usage", null), true);
-assert.equal(integrity.damaged("usage", { "/tmp/file": { count: 2, recent: 5 } }), false);
+// Launch counts are keyed by GUID: a GUID-keyed map is intact, and a path-keyed map is the older format, so it is damaged.
+assert.equal(integrity.damaged("usage", { "4f2f7b8e-1c3a-4d5e-8f90-123456789abc": { count: 2, recent: 5 } }), false);
+assert.equal(integrity.damaged("usage", { "/tmp/file": { count: 2, recent: 5 } }), true);
 assert.equal(integrity.damaged("ageFilter", { value: 3, unit: "months" }), false);
 assert.equal(integrity.damaged("ageFilter", { value: 0, unit: "months" }), true);
 assert.equal(integrity.damaged("resultsLimit", 50), false);

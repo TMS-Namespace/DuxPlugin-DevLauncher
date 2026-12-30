@@ -5,7 +5,7 @@
 .import "ResultRules.js" as ResultRules
 .import "TriggerRules.js" as TriggerRules
 .import "Constants.js" as Constants
-.import "PathRules.js" as PathRules
+.import "ProviderIdentity.js" as ProviderIdentity
 // Rules: Pure damage detection and backup shaping: keeps every damaged value and never discards one; no QML types or logging.
 
 // Missing values use defaults; invalid saved data must be preserved before replacement.
@@ -33,6 +33,7 @@ function damaged(key, value) {
     if (key === "trigger") return TriggerRules.error(value, Constants.pluginId, {}, {}) !== "";
     if (key === "searchPaths" || key === "showBadges") return typeof value !== "boolean";
     if (key === "defaultProvider") return typeof value !== "string";
+    // The usage map is keyed by the GUID of each recent item; a key that is not a GUID is an older path key and counts as damage.
     if (key === "usage") {
         if (
             !value ||
@@ -41,10 +42,10 @@ function damaged(key, value) {
             Object.keys(value).length > Constants.maxUsageEntries
         )
             return true;
-        return Object.keys(value).some(function (path) {
-            const entry = value[path];
+        return Object.keys(value).some(function (id) {
+            const entry = value[id];
             return (
-                !PathRules.resourcePath(path) ||
+                !ProviderIdentity.valid(id) ||
                 !entry ||
                 typeof entry !== "object" ||
                 Array.isArray(entry) ||
